@@ -79,6 +79,8 @@ for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
 
 `collect` is the same fold run to the end: it returns every message the stream produced.
 
+`append` adds to a whole history as it adds to a reply. It reads only the last message, so the messages before it change nothing.
+
 The stream is the request itself, so the loop is all there is to manage:
 
 - Making a stream sends nothing. The request goes out when the stream is first read, so one that is never read costs nothing.
@@ -120,7 +122,7 @@ A request can fail, or be cancelled, after part of a turn has arrived.
 - `collect` throws as the stream does, and gives nothing back. A loop of your own that folds with `append` still holds what had arrived, to show it.
 - The turn that was arriving has no `end`. It is as much as the model had said, and not an answer.
 - To ask again, leave that turn out of the history. A provider sends a turn with no `end` as it stands, like any other. As the last message it leaves the model's turn open, and what an API does with an open turn is its own to say.
-- Start the next reply from an empty one. Chunks added to a reply whose last turn has no `end` join that turn, as if it were still arriving, and the words come out twice.
+- Start the next reply from an empty one. Chunks added to a reply or a history whose last turn has no `end` join that turn, as if it were still arriving, and the words come out twice.
 - A request that is refused before anything arrives throws at the first read and leaves nothing behind.
 
 A turn with no `end` is not refused on the way out, because you may write one on purpose: where an API takes it, that is how to begin the model's answer for it.
@@ -285,16 +287,17 @@ const answer = async (call: ToolCall): Promise<ToolResult> => {
 };
 ```
 
-Carry on from a history in which some calls already have their results, such as one that was stored while a call waited to be allowed. `pendingToolCalls` gives the calls still waiting, and their results go beside the ones already there:
+Carry on from a history in which some calls already have their results, such as one that was stored while a call waited to be allowed. `pendingToolCalls` gives the calls still waiting, and `append` puts each result beside the ones already there:
 
 ```ts
-const results = await Promise.all(pendingToolCalls(messages).map(answer));
-const last = messages.at(-1);
-if (last?.from === "tool") messages[messages.length - 1] = { ...last, content: [...last.content, ...results] };
-else if (results.length > 0) messages.push({ from: "tool", content: results });
+const results = await Promise.all(pendingToolCalls(loaded).map(answer));
+const messages: AnthropicMessage[] = results.reduce(append, loaded);
+// ...then the same loop
 ```
 
-A second tool message after the first would not do. A provider looks for a call's result only in the tool message directly after the turn, and gives a result of its own to any call it does not find there.
+- A result added to a history joins the tool message at its end. When the history ends on the turn itself, the first result begins one.
+- With no call waiting there is nothing to add, and `messages` is `loaded`.
+- A second tool message after the first would not do. A provider looks for a call's result only in the tool message directly after the turn, and gives a result of its own to any call it does not find there.
 
 ## Structured outputs
 

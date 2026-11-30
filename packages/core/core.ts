@@ -490,41 +490,70 @@ export const join = <P extends Part>(
     : [...parts, part];
 };
 
+// Messages a chunk can be added to, when a turn of theirs holds parts of kind
+// `P`: a reply, or a history, which has user messages in it too.
+type Holding<P extends Part> = UserMessage<Part> | ModelMessage<P> | ToolMessage;
+
+// The parts of the model turns among some messages.
+type Said<M> = M extends { from: "model"; content: readonly (infer P)[] }
+  ? P
+  : never;
+
+// The one fold behind `append` and `appending`. Only the last message is ever
+// read, so what comes before it may be anything a history holds.
+const add = <P extends Part, M extends Holding<P>>(
+  rule: Join<P>,
+  messages: readonly M[],
+  chunk: P | ToolResult | End,
+): (M | ModelMessage<P> | ToolMessage)[] => {
+  const last: Holding<P> | undefined = messages.at(-1);
+  const rest = messages.slice(0, -1);
+  if (isToolResult(chunk))
+    return last?.from === "tool"
+      ? [...rest, { ...last, content: [...last.content, chunk] }]
+      : [...messages, { from: "tool", content: [chunk] }];
+  const arriving = last?.from === "model" && !last.end ? last : undefined;
+  if (isEnd(chunk)) {
+    // Everything the End says goes on the turn: the reason as `end`, the rest as it is.
+    const { type, reason, ...said } = chunk;
+    return arriving
+      ? [...rest, { ...arriving, end: reason, ...said }]
+      : [...messages, { from: "model", content: [], end: reason, ...said }];
+  }
+  return arriving
+    ? [...rest, { ...arriving, content: rule(arriving.content, chunk) }]
+    : [...messages, { from: "model", content: rule([], chunk) }];
+};
+
 /**
  * `append` with a rule of your own for joining the parts of a turn. Turns,
  * Ends and tool results are folded as `append` folds them; only how a part
  * joins the parts before it is the rule's to say. Every part of a turn goes
  * through the rule, the first one too, onto no parts at all.
  *
+ * Like `append`, it adds to a reply or to a whole history. A model turn among
+ * the messages must hold only parts the rule takes.
+ *
  * `append` is `appending(join)`.
  */
 export const appending =
   <Out extends Part>(rule: Join<Out>) =>
-  (reply: Reply<Out>, chunk: Out | ToolResult | End): Reply<Out> => {
-    const last = reply.at(-1);
-    const rest = reply.slice(0, -1);
-    if (isToolResult(chunk))
-      return last?.from === "tool"
-        ? [...rest, { from: "tool", content: [...last.content, chunk] }]
-        : [...reply, { from: "tool", content: [chunk] }];
-    const arriving = last?.from === "model" && !last.end ? last : undefined;
-    if (isEnd(chunk)) {
-      // Everything the End says goes on the turn: the reason as `end`, the rest as it is.
-      const { type, reason, ...said } = chunk;
-      return arriving
-        ? [...rest, { ...arriving, end: reason, ...said }]
-        : [...reply, { from: "model", content: [], end: reason, ...said }];
-    }
-    return arriving
-      ? [...rest, { ...arriving, content: rule(arriving.content, chunk) }]
-      : [...reply, { from: "model", content: rule([], chunk) }];
-  };
+  <M extends Holding<Out> = ModelMessage<Out> | ToolMessage>(
+    messages: readonly M[],
+    chunk: Out | ToolResult | End,
+  ): (M | ModelMessage<Out> | ToolMessage)[] =>
+    add(rule, messages, chunk);
 
 /**
- * Add one chunk to a reply. Pure: returns a new reply.
+ * Add one chunk to a reply, or to a whole history. Pure: it returns a new
+ * array, which is yours, and leaves the one it was given as it was.
  * A model part joins the turn still arriving, or starts a new one. An End
  * finishes that turn, and all it carries is kept on it. A tool result joins
- * the tool message in progress.
+ * the tool message in progress, or starts a new one.
+ *
+ * Only the last message is read. So whatever messages come before changes
+ * nothing: `append([...before, ...messages], chunk)` is
+ * `[...before, ...append(messages, chunk)]`, when `messages` is not empty.
  *
  * A tool call takes the place of the tool input directly before it, when that
  * is its own. So a stream that tells of each call's input as it is written
@@ -532,11 +561,29 @@ export const appending =
  *
  * The parts of a turn are joined as `join` says. For a kind of part of your
  * own that arrives in pieces, `appending` makes this fold from your rule.
+ *
+ * `Out` is the kind of part added. A turn that comes back may hold that kind
+ * and whatever the turns among the messages held.
  */
-export const append: <Out extends Part>(
-  reply: Reply<Out>,
+export const append = <
+  Out extends Part = never,
+  M extends AnyMessage = ModelMessage<Out> | ToolMessage,
+>(
+  messages: readonly M[],
   chunk: Out | ToolResult | End,
-) => Reply<Out> = appending(join);
+): (
+  | M
+  | ModelMessage<Exclude<Out, ToolResult | End> | Said<M>>
+  | ToolMessage
+)[] => {
+  const added: AnyMessage[] = add<Part, AnyMessage>(join, messages, chunk);
+  // `join` makes no kind of part: a turn holds what it held and what was added.
+  return added as (
+    | M
+    | ModelMessage<Exclude<Out, ToolResult | End> | Said<M>>
+    | ToolMessage
+  )[];
+};
 
 /**
  * `collect` with a rule of your own for joining the parts of a turn: every
@@ -702,11 +749,26 @@ export const fitToolIds = <M extends AnyMessage>(
 
 // ── For provider authors: calls that were never answered ───────────────────
 
+// The calls of a turn that have no result among `results`, in the order they
+// were called. A message that is no model turn has none. `answerToolCalls` and
+// `pendingToolCalls` both ask it, so they cannot disagree about a call.
+const unanswered = (
+  turn: AnyMessage | undefined,
+  results: readonly ToolResult[] = [],
+): ToolCall[] => {
+  if (turn?.from !== "model") return [];
+  const answered = new Set(results.map((given) => given.id));
+  return turn.content
+    .filter(isToolCall)
+    .filter((call) => !answered.has(call.id));
+};
+
 /**
  * A copy of the history in which every tool call has a result. A call with
  * none is given `missing(call)`, which must be a result for that call. It goes
- * directly after the call's turn: into the tool message there, or into a new
- * one. A history that needs no change is returned as is.
+ * directly after the call's turn, where `append` would put it: into the tool
+ * message there, or into a new one. A history that needs no change is
+ * returned as is.
  *
  * A result counts only in the tool message directly after the turn, which is
  * where a provider looks for it. Nothing is ever taken out or changed, and a
@@ -716,31 +778,21 @@ export const answerToolCalls = <M extends AnyMessage>(
   messages: readonly M[],
   missing: (call: ToolCall) => ToolResult,
 ): readonly (M | ToolMessage)[] => {
-  // The results a turn's calls are still owed, given the results that follow it.
-  const owed = (
-    turn: AnyMessage | undefined,
-    results: readonly ToolResult[] = [],
-  ): ToolResult[] => {
-    if (turn?.from !== "model") return [];
-    const answered = new Set(results.map((given) => given.id));
-    return turn.content
-      .filter(isToolCall)
-      .filter((call) => !answered.has(call.id))
-      .map(missing);
-  };
-  const put = messages.flatMap((message, i): (M | ToolMessage)[] => {
+  const put = messages.flatMap((message, i): readonly (M | ToolMessage)[] => {
     const said: AnyMessage = message;
-    if (said.from === "tool") {
-      const added = owed(messages[i - 1], said.content);
-      // Only tool results were added, so the message is still an M.
-      return added.length > 0
-        ? [{ ...message, content: [...said.content, ...added] } as M]
-        : [message];
-    }
-    const added = messages[i + 1]?.from === "tool" ? [] : owed(said);
-    return added.length > 0
-      ? [message, { from: "tool", content: added }]
-      : [message];
+    // A turn's calls are looked for in the tool message after it, when there is one.
+    const owed =
+      said.from === "tool"
+        ? unanswered(messages[i - 1], said.content)
+        : messages[i + 1]?.from === "tool"
+          ? []
+          : unanswered(said);
+    const one: readonly AnyMessage[] = [said];
+    // Only tool results were added, so what was an M still is.
+    return owed.map(missing).reduce(append, one) as readonly (
+      | M
+      | ToolMessage
+    )[];
   });
   return put.length === messages.length &&
     put.every((message, i) => message === messages[i])
@@ -1362,7 +1414,8 @@ export const fitSchema = (
  * So it may be asked again when only some of the calls are answered, and it
  * gives the rest: the ones `answerToolCalls` would otherwise answer for you.
  * Their results belong in the tool message that is already there, beside the
- * others. When there is none yet, they go in a new one.
+ * others, or in a new one when there is none yet. That is where `append` puts
+ * a result, so `results.reduce(append, messages)` is the history with them in.
  */
 export const pendingToolCalls = (
   messages: readonly AnyMessage[],
@@ -1370,11 +1423,9 @@ export const pendingToolCalls = (
   const last = messages.at(-1);
   const results = last?.from === "tool" ? last.content : [];
   const turn = last?.from === "tool" ? messages.at(-2) : last;
-  if (turn?.from !== "model" || turn.end !== "stop") return [];
-  const answered = new Set(results.map((result) => result.id));
-  return turn.content
-    .filter(isToolCall)
-    .filter((call) => !answered.has(call.id));
+  return turn?.from === "model" && turn.end === "stop"
+    ? unanswered(turn, results)
+    : [];
 };
 
 // What went wrong, in the thrower's own words. Anything with a `message` will do, so an error from elsewhere reads the same.
