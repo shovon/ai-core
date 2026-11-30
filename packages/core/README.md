@@ -79,6 +79,12 @@ for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
 
 `collect` is the same fold run to the end: it returns every message the stream produced.
 
+The stream is the request itself, so the loop is all there is to manage:
+
+- Making a stream sends nothing. The request goes out when the stream is first read, so one that is never read costs nothing.
+- Leaving the loop early, with a `break` or a `return`, stops the request.
+- If the request fails or is cancelled, the stream throws (see [When the stream throws](#when-the-stream-throws)).
+
 A provider may also tell of a tool call while the model is still writing it. The input then arrives as `tool_input` parts, and `isToolInput` picks them out.
 
 ```ts
@@ -106,6 +112,18 @@ const writeFileTool = {
   settings: { anthropic: { eager_input_streaming: true } },
 } as const satisfies AnthropicTool;
 ```
+
+### When the stream throws
+
+A request can fail, or be cancelled, after part of a turn has arrived.
+
+- `collect` throws as the stream does, and gives nothing back. A loop of your own that folds with `append` still holds what had arrived, to show it.
+- The turn that was arriving has no `end`. It is as much as the model had said, and not an answer.
+- To ask again, leave that turn out of the history. A provider sends a turn with no `end` as it stands, like any other. As the last message it leaves the model's turn open, and what an API does with an open turn is its own to say.
+- Start the next reply from an empty one. Chunks added to a reply whose last turn has no `end` join that turn, as if it were still arriving, and the words come out twice.
+- A request that is refused before anything arrives throws at the first read and leaves nothing behind.
+
+A turn with no `end` is not refused on the way out, because you may write one on purpose: where an API takes it, that is how to begin the model's answer for it.
 
 ## Keep a conversation
 
@@ -222,6 +240,8 @@ console.log(final.content.filter(isText).map((part) => part.text).join(""));
 | `length` | Cut off by a limit. | Not an answer. Its tool calls are never run. |
 | `refusal` | The model declined. | Not an answer. |
 | `unknown` | The provider gave a reason the library has no name for. | Not an answer. |
+
+A turn with no `end` at all did not end: it is still arriving, or its stream threw (see [When the stream throws](#when-the-stream-throws)).
 
 A history may hold tool calls that were never answered, from a turn that was cut off or a call you chose not to run. The provider gives each of them a result on the way out; the history keeps what happened.
 
@@ -477,7 +497,7 @@ if (turn?.from === "model") {
 
 ## Cancelling
 
-Give one signal to the provider and to whatever runs your tools. A cancelled request makes the stream throw. Have a cancelled call throw too: made into a result, it would tell the model of a failure that was your decision.
+Give one signal to the provider and to whatever runs your tools. A cancelled request makes the stream throw, and what had arrived of its turn is left with no `end` (see [When the stream throws](#when-the-stream-throws)). Have a cancelled call throw too: made into a result, it would tell the model of a failure that was your decision.
 
 ```ts
 const controller = new AbortController();
@@ -648,6 +668,10 @@ const said = await text(canned({ messages: [user("Hi.")] })); // "Hello."
 
 For a real one:
 
+- Send nothing until your stream is first read. An async generator does this by itself: its body does not start until then.
+- When the reader leaves before the end, stop the request. Leaving a `for await` early returns your generator. That ends a `for await` of your own over your API's stream, and runs any `finally` you wrote.
+- A request may carry a `signal`. Hand it to whatever makes your call, so that a cancelled request makes your stream throw.
+- When a request fails, throw. Yield an `end` only when your API says how the turn ended, and never to tidy up one that broke off.
 - Text, reasoning and tool input may be yielded in pieces. Every other part the library names is yielded whole.
 - A kind of part of your own may be yielded in pieces too. Export the rule that joins them beside your provider (see [A part of your own, in pieces](#a-part-of-your-own-in-pieces)).
 - To tell of a tool call as it is written, yield `tool_input` parts for it, one after another with nothing between them, and then the call itself directly after. The call is still yielded whole, and the pieces are yours to leave out.
