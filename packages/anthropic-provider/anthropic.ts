@@ -388,13 +388,22 @@ const toolsets = (
     ),
   );
 
+type TextBlock = Anthropic.Beta.BetaTextBlockParam;
+
+/** A model's text as Anthropic takes it back, with what its hint says. */
+const said = (part: TextPart & AnthropicHints): TextBlock => ({
+  type: "text",
+  text: part.text,
+  cache_control: cache(part),
+});
+
 /**
  * A model-turn part as Anthropic takes it back, where that depends on the part
  * alone. Another provider's native part is left out. A source depends on the
- * text before it, and is put back by `turn`.
+ * text before it, and `turn` puts both back.
  */
 const echoed = (
-  part: Exclude<ModelPart, SourcePart>,
+  part: Exclude<ModelPart, SourcePart | TextPart>,
 ): Anthropic.Beta.BetaContentBlockParam[] => {
   switch (part.type) {
     // A file a model made, in another provider's turn: Claude writes none
@@ -408,8 +417,6 @@ const echoed = (
     // Shown, never sent. It is the input of a call that never arrived.
     case "tool_input":
       return [];
-    case "text":
-      return [{ type: "text", text: part.text, cache_control: cache(part) }];
     case "tool_call":
       return [
         {
@@ -429,37 +436,89 @@ const echoed = (
 };
 
 /**
+ * Text blocks in a row with one more citation: on their last `span`
+ * characters, or on all of them with no `span`, a `span` of 0 or one longer
+ * than the text. The citation goes on every block the passage covers, and the
+ * block the passage begins inside is cut there. Blocks are never joined, so
+ * what a block carries stays where it was put.
+ */
+const cite = (
+  text: readonly TextBlock[],
+  span: number | undefined,
+  citation: Anthropic.Beta.BetaTextCitationParam,
+): TextBlock[] => {
+  const all = text.reduce((sum, block) => sum + block.text.length, 0);
+  const passage = span !== undefined && span > 0 && span < all ? span : all;
+  // From the last block back, with how much of the passage is still to cover.
+  return text.reduceRight<{ blocks: TextBlock[]; left: number }>(
+    ({ blocks, left }, one) => {
+      if (left <= 0) return { blocks: [one, ...blocks], left };
+      const citations = [...(one.citations ?? []), citation];
+      if (one.text.length <= left)
+        return {
+          blocks: [{ ...one, citations }, ...blocks],
+          left: left - one.text.length,
+        };
+      // A cache breakpoint is up to and including its part, so it stays on the end.
+      const { cache_control, ...uncited } = one;
+      return {
+        blocks: [
+          { ...uncited, text: one.text.slice(0, -left) },
+          { ...one, citations, text: one.text.slice(-left) },
+          ...blocks,
+        ],
+        left: 0,
+      };
+    },
+    { blocks: [], left: passage },
+  ).blocks;
+};
+
+/**
  * A model turn as Anthropic takes it back. A source of Anthropic's own goes
- * back as a citation on the text it supports, which is the text block before
- * it: all of it, or only its last `span` characters when that text had joined
- * text the source says nothing of. Another provider's source is left out, and
- * so is one with no text before it.
+ * back as a citation on the text it supports, as `supported` reads it: the
+ * text directly before it, all of it or only its last `span` characters.
+ * Another provider's source is left out, and so is one with no text before
+ * it.
+ *
+ * The text is read from the turn, not from what is sent: a part between two
+ * texts ends it even when that part is left out here, and text after a source
+ * of anyone's begins anew.
  */
 const turn = (
   content: readonly ModelPart[],
-): Anthropic.Beta.BetaContentBlockParam[] =>
-  content.reduce<Anthropic.Beta.BetaContentBlockParam[]>((blocks, part) => {
-    if (part.type !== "source") return [...blocks, ...echoed(part)];
-    // The name is the only evidence a stored source offers about whose it is.
-    const citation = part.details?.anthropic;
-    const last = blocks.at(-1);
-    if (!citation || last?.type !== "text") return blocks;
-    const before = blocks.slice(0, -1);
-    const span = part.span ?? last.text.length;
-    if (!last.citations && span > 0 && span < last.text.length) {
-      // A cache breakpoint is up to and including its part, so it stays on the end.
-      const { cache_control, ...uncited } = last;
-      return [
-        ...before,
-        { ...uncited, text: last.text.slice(0, -span) },
-        { ...last, text: last.text.slice(-span), citations: [citation] },
-      ];
-    }
-    return [
-      ...before,
-      { ...last, citations: [...(last.citations ?? []), citation] },
-    ];
-  }, []);
+): Anthropic.Beta.BetaContentBlockParam[] => {
+  // `text` is the text directly before whatever comes next, not yet sent on,
+  // and `sourced` is whether a source has come since it.
+  const { sent, text } = content.reduce<{
+    sent: Anthropic.Beta.BetaContentBlockParam[];
+    text: TextBlock[];
+    sourced: boolean;
+  }>(
+    ({ sent, text, sourced }, part) => {
+      if (part.type === "source") {
+        // The name is the only evidence a stored source offers about whose it is.
+        const citation = part.details?.anthropic;
+        return {
+          sent,
+          text: citation ? cite(text, part.span, citation) : text,
+          sourced: true,
+        };
+      }
+      if (part.type !== "text")
+        return {
+          sent: [...sent, ...text, ...echoed(part)],
+          text: [],
+          sourced: false,
+        };
+      return sourced
+        ? { sent: [...sent, ...text], text: [said(part)], sourced: false }
+        : { sent, text: [...text, said(part)], sourced: false };
+    },
+    { sent: [], text: [], sourced: false },
+  );
+  return [...sent, ...text];
+};
 
 /**
  * A tool result as Anthropic takes it. `toolset` is the toolset of the call it

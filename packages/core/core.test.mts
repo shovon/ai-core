@@ -20,6 +20,7 @@ import {
   parse,
   partial,
   pendingToolCalls,
+  supported,
   toolResult,
   text,
   totalUsage,
@@ -286,16 +287,13 @@ test("a source follows the text it supports, and its span keeps it to its own pa
       end: "stop",
     },
   ]);
-  // The passage a source speaks for is the end of the text before it.
+  // The text a source supports is the end of the text before it, and sources in a row share it.
   const [turn] = reply;
   assert.ok(turn?.from === "model");
-  const passages = turn.content.flatMap((part, i) => {
-    const before = turn.content[i - 1];
-    return isSource(part) && before && isText(before)
-      ? [before.text.slice(-(part.span ?? before.text.length))]
-      : [];
-  });
-  assert.deepEqual(passages, ["mainly on freight."]);
+  assert.deepEqual(supportedBy(turn.content), [
+    "mainly on freight.",
+    "mainly on freight.",
+  ]);
   // A source is no part of the answer's text, and asks for nothing.
   assert.equal(
     await text(played(...chunks)),
@@ -306,6 +304,98 @@ test("a source follows the text it supports, and its span keeps it to its own pa
   // Any provider can be handed the history, and it is plain JSON.
   const history: PortableMessage[] = [user("margins?"), ...reply];
   assert.deepEqual(JSON.parse(JSON.stringify(history)), history);
+});
+
+// What each source in a turn supports, in order.
+const supportedBy = (content: readonly Part[]) =>
+  content.flatMap((part, at) =>
+    isSource(part) ? [supported(content, at)] : [],
+  );
+const from = (span?: number): SourcePart => ({
+  type: "source",
+  ...(span !== undefined && { span }),
+});
+const thought: ReasoningPart = { type: "reasoning", text: "hm" };
+// Every way to cut a text into parts, none of them empty.
+const cuts = (whole: string): string[][] =>
+  whole.length < 2
+    ? [[whole]]
+    : cuts(whole.slice(1)).flatMap(([first = "", ...rest]) => [
+        [whole[0] + first, ...rest],
+        [whole.slice(0, 1), first, ...rest],
+      ]);
+
+test("supported() reads the text a source supports: the end of the text directly before it", () => {
+  const [a, b] = ["Margins fell, ", "mainly on freight."];
+  const whole = a + b;
+  // In one text part or two, a source supports the same text.
+  for (const [span, text] of [
+    [undefined, whole],
+    [18, b],
+    [25, " fell, mainly on freight."],
+    // No span of any use: all of it.
+    [0, whole],
+    [99, whole],
+  ] as const) {
+    assert.equal(supported([say(whole), from(span)], 1), text);
+    assert.equal(supported([say(a), say(b), from(span)], 2), text);
+  }
+  // Sources in a row share the text, each by its own span.
+  assert.deepEqual(supportedBy([say(whole), from(18), from(8), from()]), [
+    b,
+    "freight.",
+    whole,
+  ]);
+  // Text after a source begins anew: a later source does not reach back past an earlier one.
+  assert.deepEqual(supportedBy([say(a), from(), say(b), from(25)]), [a, b]);
+  // A part that is not text ends it, whether or not a provider would send that part.
+  assert.deepEqual(supportedBy([say(a), thought, say(b), from(25)]), [b]);
+  // With no text directly before it, a source supports nothing. Neither does what is not a source.
+  assert.equal(supported([from()], 0), "");
+  assert.equal(supported([say(a), thought, from()], 2), "");
+  assert.equal(supported([say(a), say(b)], 1), "");
+  assert.equal(supported([say(a)], 5), "");
+});
+
+test("supported() keeps a law: however the text before a source is cut into parts, it supports the same text", () => {
+  const whole = "abcdefg";
+  for (const span of [undefined, 0, 1, 3, 6, 7, 8]) {
+    const [text] = supportedBy([say(whole), from(span)]);
+    for (const pieces of cuts(whole))
+      assert.deepEqual(
+        supportedBy([...pieces.map(say), from(span), from(2)]),
+        [text, "fg"],
+      );
+  }
+  assert.equal(cuts(whole).length, 64);
+});
+
+test("leaving a part out of a turn before the fold, or after it, comes to the same text for every source", () => {
+  // Every stream of up to five chunks drawn from these, with the reasoning left out one way and the other.
+  const kinds: Part[] = [say("ab"), say("c"), thought, from(), from(2)];
+  const streams = (length: number): Part[][] =>
+    length === 0
+      ? [[]]
+      : streams(length - 1).flatMap((stream) => [
+          stream,
+          ...(stream.length === length - 1
+            ? kinds.map((chunk) => [...stream, chunk])
+            : []),
+        ]);
+  const fold = (chunks: readonly Part[]) =>
+    chunks.reduce<Reply<Part>>(append, [])[0]?.content ?? [];
+  const kept = (part: Part) => !isReasoning(part);
+  const all = streams(5);
+  assert.equal(all.length, 1 + 5 + 25 + 125 + 625 + 3125);
+  for (const chunks of all)
+    assert.deepEqual(
+      supportedBy(fold(chunks).filter(kept)),
+      supportedBy(fold(chunks.filter(kept))),
+    );
+  // The two are not the same turn: only what a source supports in them is.
+  const chunks = [say("ab"), thought, say("c"), from()];
+  assert.deepEqual(fold(chunks).filter(kept), [say("ab"), say("c"), from()]);
+  assert.deepEqual(fold(chunks.filter(kept)), [say("abc"), from()]);
 });
 
 test("append() is pure and builds turns: parts join, End finishes, results group", () => {
