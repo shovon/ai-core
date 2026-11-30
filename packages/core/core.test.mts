@@ -426,6 +426,88 @@ test("append() is pure and builds turns: parts join, End finishes, results group
   ]);
 });
 
+test("append() adds to a whole history as it does to a reply: only the last message is read", () => {
+  type Out = TextPart | ToolCall;
+  type Kept = Message<TextPart, Out>;
+  const paris = call("2", "get_weather", { city: "Paris" });
+  const before: readonly Kept[] = [
+    user("Weather?"),
+    { from: "model", content: [say("Earlier.")], end: "stop" },
+    user("And now?"),
+  ];
+  const chunks = [
+    say("Chec"),
+    say("king."),
+    toronto,
+    paris,
+    stop,
+    answer,
+    toolResult(paris, "21C"),
+    say("It is 18C."),
+    stop,
+  ];
+  // A law: whatever comes before the messages a chunk is added to changes nothing.
+  // Every reply the chunks make on the way, with every chunk added to it.
+  const empty: Reply<Out> = [];
+  for (const [i] of chunks.entries()) {
+    const reply = chunks.slice(0, i + 1).reduce(append<Out>, empty);
+    for (const chunk of chunks) {
+      const whole: readonly Kept[] = append([...before, ...reply], chunk);
+      assert.deepEqual(whole, [...before, ...append(reply, chunk)]);
+    }
+  }
+  // After a user message a part begins a turn, and a result a tool message.
+  assert.deepEqual(append(before, say("Hi")), [
+    ...before,
+    { from: "model", content: [say("Hi")] },
+  ]);
+  assert.deepEqual(append(before, answer), [
+    ...before,
+    { from: "tool", content: [answer] },
+  ]);
+  // The results of the calls still waiting go beside the ones already there,
+  // and the tool message keeps what it carried.
+  const asked: Kept = { from: "model", content: [toronto, paris], end: "stop" };
+  const given: ToolMessage = {
+    from: "tool",
+    content: [answer],
+    details: { mine: { allowed: true } },
+  };
+  const history: readonly Kept[] = [...before, asked, given];
+  const results = pendingToolCalls(history).map((c) => toolResult(c, "21C"));
+  const answered: readonly Kept[] = results.reduce(append, history);
+  assert.deepEqual(answered, [
+    ...before,
+    asked,
+    { ...given, content: [answer, toolResult(paris, "21C")] },
+  ]);
+  assert.deepEqual(pendingToolCalls(answered), []);
+  // Pure: the history and its tool message are as they were, and no results is no change.
+  assert.equal(history.at(-1), given);
+  assert.deepEqual(given.content, [answer]);
+  assert.equal(pendingToolCalls(answered).reduce(append, answered), answered);
+  // With no tool message there yet, the results begin one.
+  assert.deepEqual(
+    [answer, toolResult(paris, "21C")].reduce(append, [...before, asked]),
+    [
+      ...before,
+      asked,
+      { from: "tool", content: [answer, toolResult(paris, "21C")] },
+    ],
+  );
+  // What answerToolCalls() makes up goes to the same place, the same way.
+  assert.deepEqual(
+    answerToolCalls(history, (c) => toolResult(c, "21C")),
+    answered,
+  );
+  // The types follow: a reply that holds only text does not take back a turn with a call in it.
+  const narrow: Reply<TextPart> = [];
+  // @ts-expect-error a call is no text
+  const wrong: Reply<TextPart> = append(narrow, toronto);
+  const wide: Reply<Out> = append(narrow, toronto);
+  assert.deepEqual(wrong, wide);
+});
+
 test("append() keeps all an End carries on the turn: the reason as `end`, and the rest as it is", () => {
   // What a provider says of its response: the shared id and model, and its own
   // account in `details`, under its name. A provider types its End as the
@@ -993,6 +1075,12 @@ test("pendingToolCalls(): answer what is waiting and nothing is; it is what answ
         { from: "tool" as const, content: results },
       ];
       assert.deepEqual(pendingToolCalls(answered), []);
+      // Adding each result with append() is that history, when there is a result to add.
+      if (waiting.length > 0)
+        assert.deepEqual(
+          waiting.map((c) => toolResult(c, "20C")).reduce(append, history),
+          answered,
+        );
       assert.equal(answerToolCalls(answered, missing), answered);
       // What a provider would make up on the way out is a result for each of the same calls.
       const filled = answerToolCalls(history, missing).at(-1);
