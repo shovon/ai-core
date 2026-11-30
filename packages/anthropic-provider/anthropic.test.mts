@@ -29,6 +29,7 @@ import {
   isToolInput,
   parse,
   pendingToolCalls,
+  supported,
   text,
   toolResult,
   totalUsage,
@@ -1617,7 +1618,7 @@ test("a source is sent only where Anthropic can take it: its own, after text, wi
         { type: "source", quote: "From elsewhere.", url: "https://example.com" },
         { type: "source", span: 18, details: { anthropic: onPage } },
         { type: "text", text: " All of this is cited." },
-        // With no span, it speaks for the whole of the text part before it.
+        // With no span, it speaks for the whole of the text before it.
         { type: "source", details: { anthropic: onWeb } },
       ],
       end: "stop",
@@ -1635,6 +1636,172 @@ test("a source is sent only where Anthropic can take it: its own, after text, wi
     },
     { type: "text", text: " All of this is cited.", citations: [onWeb] },
   ]);
+});
+
+// A model turn as it is sent back, read out of the request: its blocks, as JSON has them.
+const sentBack = (content: Extract<AnthropicMessage, { from: "model" }>["content"]) => {
+  const request = params({
+    messages: [user("margins?"), { from: "model", content, end: "stop" }, user("go on")],
+    settings: { anthropic: options },
+  });
+  const blocks: Anthropic.Beta.BetaContentBlockParam[] = JSON.parse(
+    JSON.stringify(
+      request.messages.flatMap((m) =>
+        m.role === "assistant" && typeof m.content !== "string" ? m.content : [],
+      ),
+    ),
+  );
+  return blocks;
+};
+// A source of Anthropic's own, told apart from the next by what it quotes.
+const cites = (quote: string, span?: number) => ({
+  type: "source" as const,
+  ...(span !== undefined && { span }),
+  details: { anthropic: { ...onPage, cited_text: quote } },
+});
+const written = (t: string): TextPart => ({ type: "text", text: t });
+// What each character of the turn's text is cited by.
+const citedBy = (blocks: Anthropic.Beta.BetaContentBlockParam[]) =>
+  blocks.flatMap((block) =>
+    block.type === "text"
+      ? [...block.text].map(() => (block.citations ?? []).map((c) => c.cited_text).join("+"))
+      : [],
+  );
+// The text that carries one source's citation.
+const textCiting = (blocks: Anthropic.Beta.BetaContentBlockParam[], quote: string) =>
+  blocks
+    .flatMap((block) =>
+      block.type === "text" && block.citations?.some((c) => c.cited_text === quote)
+        ? [block.text]
+        : [],
+    )
+    .join("");
+// Every way to cut a text into parts, none of them empty.
+const cuts = (whole: string): string[][] =>
+  whole.length < 2
+    ? [[whole]]
+    : cuts(whole.slice(1)).flatMap(([first = "", ...rest]) => [
+        [whole[0] + first, ...rest],
+        [whole.slice(0, 1), first, ...rest],
+      ]);
+
+test("a source goes back on all the text before it: on every block its passage covers, with the first cut where it begins", () => {
+  const [a, b] = ["Margins fell, ", "mainly on freight."];
+  const A = [{ ...onPage, cited_text: "A" }];
+  // No span: all the text, though it is two parts. The parts are not joined.
+  assert.deepEqual(sentBack([written(a), written(b), cites("A")]), [
+    { type: "text", text: a, citations: A },
+    { type: "text", text: b, citations: A },
+  ]);
+  assert.deepEqual(sentBack([written(a + b), cites("A")]), [
+    { type: "text", text: a + b, citations: A },
+  ]);
+  // A span that ends where a part begins cuts nothing.
+  for (const content of [
+    [written(a), written(b), cites("A", 18)],
+    [written(a + b), cites("A", 18)],
+  ])
+    assert.deepEqual(sentBack(content), [
+      { type: "text", text: a },
+      { type: "text", text: b, citations: A },
+    ]);
+  // A span that reaches past the last part goes on into the one before.
+  assert.deepEqual(sentBack([written(a), written(b), cites("A", 25)]), [
+    { type: "text", text: "Margins" },
+    { type: "text", text: " fell, ", citations: A },
+    { type: "text", text: b, citations: A },
+  ]);
+  assert.deepEqual(sentBack([written(a + b), cites("A", 25)]), [
+    { type: "text", text: "Margins" },
+    { type: "text", text: " fell, " + b, citations: A },
+  ]);
+});
+
+test("however the text before a source is cut into parts, every character is cited alike", () => {
+  const whole = "abcdefg";
+  for (const span of [undefined, 0, 1, 3, 6, 7, 8]) {
+    const sources = [cites("A", span), cites("B", 2)];
+    const alike = citedBy(sentBack([written(whole), ...sources]));
+    for (const pieces of cuts(whole)) {
+      const blocks = sentBack([...pieces.map(written), ...sources]);
+      assert.deepEqual(citedBy(blocks), alike);
+      assert.equal(blocks.map((block) => (block.type === "text" ? block.text : "")).join(""), whole);
+    }
+  }
+});
+
+test("sources in a row each keep their own span", () => {
+  const whole = written("Margins fell, mainly on freight.");
+  const [A, B] = [{ ...onPage, cited_text: "A" }, { ...onPage, cited_text: "B" }];
+  assert.deepEqual(sentBack([whole, cites("A", 18), cites("B", 8)]), [
+    { type: "text", text: "Margins fell, " },
+    { type: "text", text: "mainly on ", citations: [A] },
+    { type: "text", text: "freight.", citations: [A, B] },
+  ]);
+  assert.deepEqual(sentBack([whole, cites("A", 8), cites("B", 25)]), [
+    { type: "text", text: "Margins" },
+    { type: "text", text: " fell, mainly on ", citations: [B] },
+    { type: "text", text: "freight.", citations: [A, B] },
+  ]);
+});
+
+test("the text a source goes on is read from the turn, not from what is sent", () => {
+  const [a, b] = ["Margins fell, ", "mainly on freight."];
+  const A = [{ ...onPage, cited_text: "A" }];
+  const onlyB = [
+    { type: "text", text: a },
+    { type: "text", text: b, citations: A },
+  ];
+  // Another provider's source is not sent, and still ends the text before it.
+  const elsewhere: SourcePart = { type: "source", url: "https://example.com" };
+  assert.deepEqual(sentBack([written(a), elsewhere, written(b), cites("A", 25)]), onlyB);
+  // Reasoning is not sent either, and ends it too.
+  const thought: ReasoningPart = { type: "reasoning", text: "hm" };
+  assert.deepEqual(sentBack([written(a), thought, written(b), cites("A")]), onlyB);
+});
+
+test("a cache breakpoint stays at the end of its part, whether a passage begins inside the part or runs across it", () => {
+  const breakpoint = { cache_control: { type: "ephemeral" as const } };
+  const hinted = (t: string) => ({ ...written(t), settings: { anthropic: breakpoint } });
+  const A = [{ ...onPage, cited_text: "A" }];
+  assert.deepEqual(sentBack([hinted("Margins fell, "), written("mainly on freight."), cites("A", 25)]), [
+    { type: "text", text: "Margins" },
+    { type: "text", text: " fell, ", citations: A, ...breakpoint },
+    { type: "text", text: "mainly on freight.", citations: A },
+  ]);
+});
+
+test("what the provider cites is what supported() reads, for every source of its own", () => {
+  // Every turn of up to five parts drawn from these. Each source of Anthropic's is given a quote of its own.
+  const kinds = ["ab", "c", "thought", "none", "two", "elsewhere"] as const;
+  const turns = (length: number): (typeof kinds)[number][][] =>
+    length === 0
+      ? [[]]
+      : turns(length - 1).flatMap((turn) => [
+          turn,
+          ...(turn.length === length - 1 ? kinds.map((kind) => [...turn, kind]) : []),
+        ]);
+  let sources = 0;
+  for (const turn of turns(5)) {
+    const content = turn.map((kind, at) =>
+      kind === "thought"
+        ? ({ type: "reasoning", text: "hm" } satisfies ReasoningPart)
+        : kind === "elsewhere"
+          ? ({ type: "source", url: "https://example.com" } satisfies SourcePart)
+          : kind === "none"
+            ? cites(`at ${at}`)
+            : kind === "two"
+              ? cites(`at ${at}`, 2)
+              : written(kind),
+    );
+    const blocks = sentBack(content);
+    for (const [at, kind] of turn.entries())
+      if (kind === "none" || kind === "two") {
+        assert.equal(textCiting(blocks, `at ${at}`), supported(content, at));
+        sources++;
+      }
+  }
+  assert.ok(sources > 1000);
 });
 
 // ── Shapes ──────────────────────────────────────────────────────────────────

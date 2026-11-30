@@ -67,14 +67,16 @@ export type ToolInputPart = Open & {
   text: string;
 };
 /**
- * Where something the model said came from. It follows the text it supports:
- * a source belongs to the text directly before it, and several in a row all
- * support that same text.
+ * Where something the model said came from. It follows the text it supports,
+ * which is the text directly before it: every text part in a row there, back
+ * to the first part that is not text. Several sources in a row all support
+ * that same text, and text after a source belongs to the sources after it.
  *
  * `span` says how much of that text: its last `span` characters, counted as a
- * string's `length` counts them. With no `span` it is all of the text part
- * before it. Text arrives in pieces and joins whatever text came before, so
- * the span is what keeps a source to its own passage.
+ * string's `length` counts them, across those parts. With no `span` it is all
+ * of that text, and so it is with a `span` of 0 or one longer than the text.
+ * Text arrives in pieces and joins whatever text came before, so the span is
+ * what keeps a source to its own passage. `supported` reads the text out.
  *
  * `quote` is the passage relied on, `title` what it is from, and `url` where
  * that is. Whatever else a provider knows of a source is in `details`, under
@@ -156,6 +158,11 @@ export type End = Open & {
 //
 // The shape grows only by adding fields and part types. A reader skips fields
 // it does not know and rejects part types it does not know.
+//
+// How text is cut into parts never changes what a history means. Text parts
+// one after another mean the same as one part with their texts joined, with
+// nothing between them, so any separator belongs in the text. What a part
+// carries for a provider, such as a hint, stays on the part it was put on.
 
 export type UserMessage<P extends Part> = Open & {
   from: "user";
@@ -576,6 +583,41 @@ export const text = async (stream: AsyncIterable<Part>): Promise<string> => {
     .filter(isText)
     .map((part) => part.text)
     .join("");
+};
+
+/**
+ * The text a source supports. `content` is the content of a turn and `at` is
+ * where the source sits in it.
+ *
+ * It is the text directly before the source: every text part in a row there,
+ * joined, back to the first part that is not text. Sources in a row share it.
+ * A source's `span` keeps it to the end of that text: its last `span`
+ * characters. With no `span`, a `span` of 0 or one longer than the text, it is
+ * all of it.
+ *
+ * - However that text is cut into parts, the answer is the same.
+ * - Leaving a part out of a turn's chunks before they are folded, or out of
+ *   the folded turn, comes to the same answer.
+ * - A source with no text directly before it supports nothing, and neither
+ *   does a part that is not a source: the answer is the empty string.
+ */
+export const supported = (content: readonly Part[], at: number): string => {
+  const source = content[at];
+  if (!source || !isSource(source)) return "";
+  // Back past the sources it stands in a row with, then over the text.
+  let end = at;
+  while (end > 0 && isSource(content[end - 1])) end--;
+  let start = end;
+  while (start > 0 && isText(content[start - 1])) start--;
+  const text = content
+    .slice(start, end)
+    .filter(isText)
+    .map((part) => part.text)
+    .join("");
+  const { span } = source;
+  return span !== undefined && span > 0 && span < text.length
+    ? text.slice(-span)
+    : text;
 };
 
 /**

@@ -146,6 +146,8 @@ const loaded: AnthropicMessage[] = JSON.parse(await readFile("thread.json", "utf
 
 A message is from `"user"`, `"model"` or `"tool"`, and who it is from decides what it may contain. A model message records why its turn ended (`end`), what it cost (`usage`), and what the provider said of the response (`id`, `model` and more).
 
+How text is cut into parts never changes what a history means. Text parts one after another mean the same as one part with their texts joined, with nothing between them, so any separator belongs in the text. A hint on a part, such as a cache breakpoint, stays on the part it was put on.
+
 ## Give the model tools
 
 To the library, a tool is plain data: a name, a description and a JSON Schema for its input. That is what the model is told. What a call does is your code. The library never runs a tool.
@@ -426,7 +428,7 @@ With Anthropic, a document is cited only if it was sent with citations switched 
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { collect, file, isSource, isText, user } from "@ai-patterns/core";
+import { collect, file, isSource, isText, supported, user } from "@ai-patterns/core";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const report = {
@@ -447,8 +449,9 @@ The turn then reads:
 ]
 ```
 
-- A source belongs to the text directly before it. Several in a row all support that same text.
-- `span` says how much of that text: its last `span` characters, counted as a string's `length` counts them. Here that is `"mainly on freight."`. Text joins whatever text came before it, so the part before a source may begin with words the source says nothing of. With no `span`, a source speaks for the whole text part before it.
+- A source belongs to the text directly before it: every text part in a row there, back to the first part that is not text. Several sources in a row all support that same text, and text after a source belongs to the sources after it.
+- `span` says how much of that text: its last `span` characters, counted as a string's `length` counts them. Here that is `"mainly on freight."`. Text joins whatever text came before it, so the text before a source may begin with words the source says nothing of. With no `span`, a source speaks for all of that text, and so it does with a `span` of 0 or one longer than the text.
+- `supported(content, at)` reads that text out, for the source at place `at` in a turn's content. However the text is cut into parts, it gives the same answer. A source with no text directly before it supports nothing, and the answer is the empty string.
 - `quote` is the passage relied on, `title` what it is from, and `url` where that is, when it is on the web. `isSource` picks a source out.
 - Whatever else a provider knows is in the source's `details`, under the provider's name. With Anthropic it is the citation as its API gave it: the document, and the pages or characters cited.
 - A source is no part of the answer: `text` leaves it out.
@@ -459,7 +462,7 @@ To show them, walk the turn:
 ```ts
 for (const [i, part] of turn.content.entries()) {
   if (isText(part)) write(part.text);
-  if (isSource(part)) footnote(part.title, part.quote); // supports the end of the text just before it
+  if (isSource(part)) footnote(part.title, part.quote, supported(turn.content, i)); // "mainly on freight."
 }
 ```
 
@@ -677,6 +680,8 @@ For a real one:
 - To tell of a tool call as it is written, yield `tool_input` parts for it, one after another with nothing between them, and then the call itself directly after. The call is still yielded whole, and the pieces are yours to leave out.
 - A history may hold `tool_input` parts whose call never arrived. Leave them out of what you send, as you do reasoning.
 - If your model says where its words came from, yield a `source` part directly after the text it supports, whole, with a `span`: the length of that text as you yielded it. Put what only your API knows of it in its `details`, under your provider's name. Send your own sources back if your API takes them, and leave out everyone else's.
+  - Sending one back, put it on the text it supports as `supported` reads it, which may be more than one text part. Read that text from the turn, not from what you send: a part you leave out still ends it, and so does another provider's source.
+  - Never join text parts to do it. What a part carries for you, such as a hint, stays on that part.
 - A file may carry your API's own settings for it, in its `settings` under your provider's name. Read them on a file in a message, not on one inside a tool result.
 - What else only your API understands sits in one of two fields, under your provider's name, and nowhere else. `settings` is for what is addressed to you, and `details` is for what you say. Put no field of your own beside the library's.
   - Every part, every message, a tool, a shape and an `end` may carry both. Which of them you read, and where, is yours to say: the library does not guess.
