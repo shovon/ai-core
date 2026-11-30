@@ -1353,14 +1353,28 @@ export const fitSchema = (
   return isRecord(schema) ? fitted(schema, "") : schema;
 };
 
-/** The tool calls a history is waiting on: those in a final, finished model turn. */
+/**
+ * The tool calls a history is waiting on: those of a finished model turn that
+ * have no result yet. The turn is the last message, or the last but for the
+ * tool message directly after it, which is where a provider looks for a call's
+ * result. A history that ends any other way is waiting on nothing.
+ *
+ * So it may be asked again when only some of the calls are answered, and it
+ * gives the rest: the ones `answerToolCalls` would otherwise answer for you.
+ * Their results belong in the tool message that is already there, beside the
+ * others. When there is none yet, they go in a new one.
+ */
 export const pendingToolCalls = (
   messages: readonly AnyMessage[],
 ): ToolCall[] => {
   const last = messages.at(-1);
-  return last?.from === "model" && last.end === "stop"
-    ? last.content.filter(isToolCall)
-    : [];
+  const results = last?.from === "tool" ? last.content : [];
+  const turn = last?.from === "tool" ? messages.at(-2) : last;
+  if (turn?.from !== "model" || turn.end !== "stop") return [];
+  const answered = new Set(results.map((result) => result.id));
+  return turn.content
+    .filter(isToolCall)
+    .filter((call) => !answered.has(call.id));
 };
 
 // What went wrong, in the thrower's own words. Anything with a `message` will do, so an error from elsewhere reads the same.
