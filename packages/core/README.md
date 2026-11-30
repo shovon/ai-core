@@ -227,7 +227,7 @@ if (final?.from !== "model" || final.end !== "stop") throw new Error("the run di
 console.log(final.content.filter(isText).map((part) => part.text).join(""));
 ```
 
-- `pendingToolCalls` returns the tool calls in a final, finished model turn. When it returns none, the loop is over.
+- `pendingToolCalls` returns the tool calls of a final, finished model turn that have no result yet. When it returns none, the loop is over.
 - `toolResult` makes the result of a call from a string, or from text and file parts in order. `toolFailure` makes an error result from whatever was thrown, in the thrower's own words.
 - Here a missing tool, bad input and a thrown error all become an error result the model reads, so the loop keeps going. A schema the library cannot enforce stops it. Both are `answer`'s choice, and so yours.
 - A paused turn is unfinished and asks for nothing: it goes back as it is.
@@ -284,6 +284,17 @@ const answer = async (call: ToolCall): Promise<ToolResult> => {
   }
 };
 ```
+
+Carry on from a history in which some calls already have their results, such as one that was stored while a call waited to be allowed. `pendingToolCalls` gives the calls still waiting, and their results go beside the ones already there:
+
+```ts
+const results = await Promise.all(pendingToolCalls(messages).map(answer));
+const last = messages.at(-1);
+if (last?.from === "tool") messages[messages.length - 1] = { ...last, content: [...last.content, ...results] };
+else if (results.length > 0) messages.push({ from: "tool", content: results });
+```
+
+A second tool message after the first would not do. A provider looks for a call's result only in the tool message directly after the turn, and gives a result of its own to any call it does not find there.
 
 ## Structured outputs
 

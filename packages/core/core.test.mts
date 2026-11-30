@@ -918,6 +918,94 @@ test("pendingToolCalls() is the calls in a final, finished model turn, and nothi
   assert.deepEqual(pendingToolCalls([]), []);
 });
 
+test("pendingToolCalls() leaves out a call that has its result in the tool message directly after the turn", () => {
+  const paris = call("2", "get_weather", { city: "Paris" });
+  const lima = call("3", "get_weather", { city: "Lima" });
+  const asked: ModelMessage<TextPart | ToolCall> = {
+    from: "model",
+    content: [toronto, say("and"), paris, lima],
+    end: "stop",
+  };
+  const given = (...calls: ToolCall[]): ToolMessage => ({
+    from: "tool",
+    content: calls.map((c) => toolResult(c, "18C")),
+  });
+  // Some answered: the rest, in the order they were called.
+  assert.deepEqual(pendingToolCalls([asked, given(paris)]), [toronto, lima]);
+  assert.deepEqual(pendingToolCalls([asked, given(lima, toronto)]), [paris]);
+  // None answered, and all answered.
+  assert.deepEqual(pendingToolCalls([asked, given()]), [toronto, paris, lima]);
+  assert.deepEqual(pendingToolCalls([asked, given(toronto, paris, lima)]), []);
+  // An error result is a result, and one for some other call answers nothing.
+  assert.deepEqual(
+    pendingToolCalls([
+      asked,
+      { from: "tool", content: [toolFailure(toronto, new Error("down"))] },
+    ]),
+    [paris, lima],
+  );
+  assert.deepEqual(pendingToolCalls([asked, given(call("9", "other"))]), [
+    toronto,
+    paris,
+    lima,
+  ]);
+  // Only a finished turn is waiting on anything, with results after it or without.
+  for (const end of ["length", "pause", "refusal", "unknown"] as const)
+    assert.deepEqual(pendingToolCalls([{ ...asked, end }, given(paris)]), []);
+  assert.deepEqual(
+    pendingToolCalls([{ from: "model", content: [toronto] }, given()]),
+    [],
+  );
+  // A result counts only directly after the turn, where a provider looks for it.
+  assert.deepEqual(pendingToolCalls([asked, given(paris), given(lima)]), []);
+  assert.deepEqual(pendingToolCalls([user("hi"), given(toronto)]), []);
+  assert.deepEqual(pendingToolCalls([given(toronto)]), []);
+});
+
+test("pendingToolCalls(): answer what is waiting and nothing is; it is what answerToolCalls() would fill in", () => {
+  const calls = [toronto, call("2", "get_weather"), call("3", "get_weather")];
+  const asked: ModelMessage<ToolCall> = {
+    from: "model",
+    content: calls,
+    end: "stop",
+  };
+  const missing = (c: ToolCall) => toolResult(c, "never answered");
+  // Every way of having answered some of the three calls already.
+  for (let some = 0; some < 2 ** calls.length; some++) {
+    const done = calls
+      .filter((_, i) => some & (1 << i))
+      .map((c) => toolResult(c, "18C"));
+    const histories: Message<TextPart, ToolCall>[][] = [
+      [user("go"), asked, { from: "tool", content: done }],
+      ...(done.length === 0 ? [[user("go"), asked]] : []),
+    ];
+    for (const history of histories) {
+      const waiting = pendingToolCalls(history);
+      assert.deepEqual(
+        waiting.map((c) => c.id),
+        calls.map((c) => c.id).filter((id) => !done.some((r) => r.id === id)),
+      );
+      // The results go beside those already there, and then nothing is waiting.
+      const results = [...done, ...waiting.map((c) => toolResult(c, "20C"))];
+      const answered = [
+        user("go"),
+        asked,
+        { from: "tool" as const, content: results },
+      ];
+      assert.deepEqual(pendingToolCalls(answered), []);
+      assert.equal(answerToolCalls(answered, missing), answered);
+      // What a provider would make up on the way out is a result for each of the same calls.
+      const filled = answerToolCalls(history, missing).at(-1);
+      assert.deepEqual(
+        filled?.from === "tool" ? filled.content : [],
+        waiting.length > 0 || done.length > 0
+          ? [...done, ...waiting.map(missing)]
+          : [],
+      );
+    }
+  }
+});
+
 test("a hand-written loop decides what happens to each call", async () => {
   const provider = scripted<TextPart | ToolCall>(
     [
