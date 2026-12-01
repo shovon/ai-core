@@ -1,0 +1,75 @@
+name: Site
+
+# Builds the documentation site on every pull request, so that a README that
+# no longer cuts into pages is found before it merges. On main it also
+# publishes the site to GitHub Pages.
+#
+# Publishing needs GitHub Pages turned on for the repo, with "GitHub Actions"
+# as its source: Settings, then Pages.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # To publish again by hand.
+  workflow_dispatch:
+
+# Each job asks for what it needs and no more.
+permissions: {}
+
+# A new push to a pull request replaces the run before it. A publish under way
+# is left to finish.
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Actions are pinned to a commit here, as in release.yml, because this
+# workflow can publish.
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    # The site is not a workspace: it has a lockfile of its own.
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      # A link in a README that leads nowhere stops the build here.
+      - run: npm run build
+
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/.vitepress/dist
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: build
+    # A pull request, or a run started by hand from another branch, only builds.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # to publish
+      id-token: write # how Pages knows the publish came from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

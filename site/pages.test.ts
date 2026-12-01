@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { address, site, type Source } from "./pages.ts";
+
+const start: Source = {
+  file: "README.md",
+  text: [
+    "# The library",
+    "",
+    "Read [the guide](packages/parts/README.md), or [how it loops](packages/parts/README.md#the-loop).",
+    "",
+    "## Packages",
+    "",
+    "See [the demo](demo/app) and [working on it](#working-on-it).",
+    "",
+    "## Working on it",
+    "",
+    "Run the tests.",
+  ].join("\n"),
+};
+
+const guide: Source = {
+  file: "packages/parts/README.md",
+  text: [
+    "# The guide",
+    "",
+    "Start with [the loop](#the-loop).",
+    "",
+    "## The loop",
+    "",
+    "It may [throw](#when-it-throws). See [betas](https://github.com/shovon/ai-core/blob/main/packages/anthropic-provider/README.md#betas).",
+    "",
+    "### When it throws",
+    "",
+    "### What has been tried",
+    "",
+    "## Settings",
+    "",
+    "See [what was tried here](#what-has-been-tried-1), and [the site](https://example.com/#top).",
+    "",
+    "### What has been tried",
+  ].join("\n"),
+};
+
+const anthropic: Source = {
+  file: "packages/anthropic-provider/README.md",
+  text: ["# Anthropic", "", "For [the guide](../parts/README.md).", "", "## Betas", "", "Text."].join("\n"),
+};
+
+const made = site({ start, guide, anthropic });
+const page = (path: string) => [made.start, ...made.guide, ...made.anthropic].find((known) => known.path === path)!;
+
+test("the start page keeps the opening and the chosen sections", () => {
+  assert.equal(made.start.path, "index");
+  assert.equal(made.start.title, "The library");
+  assert.match(made.start.text, /## Packages/);
+  assert.doesNotMatch(made.start.text, /Working on it\n/);
+});
+
+test("a README becomes an opening page and a page for each section", () => {
+  assert.deepEqual(made.guide.map((known) => known.path), ["guide/index", "guide/the-loop", "guide/settings"]);
+  assert.deepEqual(made.guide.map((known) => known.title), ["The guide", "The loop", "Settings"]);
+  assert.deepEqual(made.guide.map(address), ["/guide/", "/guide/the-loop", "/guide/settings"]);
+});
+
+test("a section's heading becomes its page's title, and the headings under it rise with it", () => {
+  assert.match(page("guide/the-loop").text, /^# The loop\n/);
+  assert.match(page("guide/the-loop").text, /\n## When it throws\n/);
+});
+
+test("a link to a README leads to its opening page, and a link to a section leads to that section's page", () => {
+  assert.match(made.start.text, /\[the guide\]\(\/guide\/\)/);
+  assert.match(made.start.text, /\[how it loops\]\(\/guide\/the-loop\)/);
+  assert.match(page("guide/index").text, /\[the loop\]\(\/guide\/the-loop\)/);
+  assert.match(page("anthropic/index").text, /\[the guide\]\(\/guide\/\)/);
+});
+
+test("a link to a heading inside a section leads to that heading on the section's page", () => {
+  assert.match(page("guide/the-loop").text, /\[throw\]\(\/guide\/the-loop#when-it-throws\)/);
+});
+
+test("a full address of another README in the repo leads to the site", () => {
+  assert.match(page("guide/the-loop").text, /\[betas\]\(\/anthropic\/betas\)/);
+});
+
+test("a heading numbered in the whole README is found under the name it has on its page", () => {
+  assert.match(page("guide/settings").text, /\[what was tried here\]\(\/guide\/settings#what-has-been-tried\)/);
+});
+
+test("a link to what the site does not hold leads to GitHub", () => {
+  assert.match(made.start.text, /\[the demo\]\(https:\/\/github\.com\/shovon\/ai-patterns\/blob\/main\/demo\/app\)/);
+  assert.match(
+    made.start.text,
+    /\[working on it\]\(https:\/\/github\.com\/shovon\/ai-patterns\/blob\/main\/README\.md#working-on-it\)/,
+  );
+});
+
+test("a link out of the repo is left as it is", () => {
+  assert.match(page("guide/settings").text, /\[the site\]\(https:\/\/example\.com\/#top\)/);
+});
+
+test("a link to a heading that is not there throws, and says which", () => {
+  const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
+  assert.throws(() => site({ start, guide: broken, anthropic }), /packages\/parts\/README\.md links to #no-such-heading/);
+});

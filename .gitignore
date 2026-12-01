@@ -14,3 +14,7 @@ out/
 # Storybook
 storybook-static/
 *storybook.log
+
+# The documentation site: its pages are cut from the READMEs on each build
+site/pages/
+site/.vitepress/cache/
