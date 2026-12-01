@@ -32,12 +32,14 @@ import {
   type Message,
   type ModelMessage,
   type NativePart,
+  type Output,
   type Part,
   type PortableMessage,
   type Provider,
   type ReasoningPart,
   type Reply,
   type Request,
+  type Runs,
   type ShapeSpec,
   type SourcePart,
   type TextPart,
@@ -1127,6 +1129,81 @@ test("a hand-written loop decides what happens to each call", async () => {
     { type: "tool_result", id: "1", content: [say("Denied.")], error: true },
     { type: "tool_result", id: "2", content: [say("18C in Toronto")] },
   ]);
+});
+
+// A second tool, so that there is a table to keep.
+const forecast = {
+  name: "get_forecast",
+  description: "The forecast for a city, so many days ahead.",
+  schema: {
+    type: "object",
+    properties: { city: { type: "string" }, days: { type: "integer" } },
+    required: ["city", "days"],
+  },
+} as const;
+
+test("Runs: what each tool does is a table kept apart from the tools, and a call finds its function by name", async () => {
+  const tools = [weather, forecast];
+  const runs: Runs<typeof tools> = {
+    get_weather: ({ city }) => `18C in ${city}`,
+    get_forecast: async ({ city, days }) => `Rain in ${city} in ${days} days`,
+  };
+  // The caller's own: the function for a call, given the call's input once it is checked.
+  const run = (c: ToolCall) => {
+    const tool = tools.find((known) => known.name === c.name);
+    if (!tool) throw new Error(`unknown tool: ${c.name}`);
+    // The one line taken on trust: the tool and the function found by one name belong together.
+    const does = runs[tool.name] as (
+      input: unknown,
+    ) => Promise<Output> | Output;
+    return does(parse(tool.schema, c.input));
+  };
+  const respond = async (c: ToolCall): Promise<ToolResult> => {
+    try {
+      return toolResult(c, await run(c));
+    } catch (error) {
+      return toolFailure(c, error);
+    }
+  };
+  const provider = scripted<TextPart | ToolCall>(
+    [
+      toronto,
+      call("2", "get_forecast", { city: "Toronto", days: 2 }),
+      call("3", "get_forecast", { city: "Toronto" }),
+      call("4", "delete_files"),
+      stop,
+    ],
+    [say("Done."), stop],
+  );
+  const messages: AnyMessage[] = [user("go")];
+  for (;;) {
+    messages.push(...(await collect(provider({ messages, tools }))));
+    const calls = pendingToolCalls(messages);
+    if (calls.length === 0) break;
+    messages.push({
+      from: "tool",
+      content: await Promise.all(calls.map(respond)),
+    });
+  }
+  assert.deepEqual(messages[2]!.content, [
+    { type: "tool_result", id: "1", content: [say("18C in Toronto")] },
+    {
+      type: "tool_result",
+      id: "2",
+      content: [say("Rain in Toronto in 2 days")],
+    },
+    // Bad input and a tool that is not there are errors the model reads, as with a switch.
+    { type: "tool_result", id: "3", content: [say("days is missing")], error: true },
+    {
+      type: "tool_result",
+      id: "4",
+      content: [say("unknown tool: delete_files")],
+      error: true,
+    },
+  ]);
+  // The model is told the tools and nothing of the table: a tool is still plain data.
+  assert.deepEqual(provider.seen[0]!.tools, [weather, forecast]);
+  assert.equal(JSON.stringify(tools).includes("18C"), false);
 });
 
 test("a loop is the same call again with a longer history", async () => {
@@ -2235,6 +2312,68 @@ export const typed = () => {
   const loose = parse(widened, toronto.input);
   const sameLoose: Same<typeof loose, unknown> = true;
   String(sameLoose);
+};
+
+// A table of what each tool does, as the compiler sees it. `npm run typecheck`
+// fails if a table that must not compile starts to, or if an input is typed wrongly.
+export const tabled = () => {
+  const tools = [weather, forecast];
+  const runs: Runs<typeof tools> = {
+    // Each function is given the input of its own tool.
+    get_weather: (input) => {
+      const same: Same<typeof input, { city: string }> = true;
+      return String(same);
+    },
+    get_forecast: (input) => {
+      const same: Same<typeof input, { city: string; days: number }> = true;
+      return [say(String(same))];
+    },
+  };
+  // The list may be written out as a tuple too.
+  const tuple: Runs<readonly [typeof weather, typeof forecast]> = runs;
+  // @ts-expect-error a tool with no function
+  const missing: Runs<typeof tools> = { get_weather: ({ city }) => city };
+  const extra: Runs<typeof tools> = {
+    ...runs,
+    // @ts-expect-error a function for a tool that is not in the list
+    delete_files: () => "gone",
+  };
+  const wrong: Runs<typeof tools> = {
+    ...runs,
+    // @ts-expect-error a function is held to the input of its own tool
+    get_weather: ({ days }) => String(days),
+  };
+  const noOutput: Runs<typeof tools> = {
+    ...runs,
+    // @ts-expect-error a function gives back what toolResult() takes
+    get_weather: () => 18,
+  };
+  // What else each function is given comes after the input, and is the caller's to say.
+  const stoppable: Runs<typeof tools, [signal: AbortSignal]> = {
+    get_weather: ({ city }, signal) => `${city}: ${signal.aborted}`,
+    get_forecast: ({ city }) => city,
+  };
+  const given: Same<
+    Parameters<(typeof stoppable)["get_weather"]>,
+    [input: { city: string }, signal: AbortSignal]
+  > = true;
+  // A tool whose name was lost has no entry to check, so no table is accepted: not a whole one, and not an empty one.
+  const unnamed: ToolSpec = { name: "t", description: "A tool.", schema: {} };
+  const some = [weather, unnamed];
+  const none: Same<Runs<typeof some>, never> = true;
+  const noList: Same<Runs<ToolSpec[]>, never> = true;
+  // Two tools with one name share an entry, and its function must take the input of either.
+  const twice = [weather, { ...forecast, name: "get_weather" } as const];
+  const either: Runs<typeof twice> = {
+    get_weather: (input) => {
+      const same: Same<
+        typeof input,
+        { city: string } | { city: string; days: number }
+      > = true;
+      return String(same);
+    },
+  };
+  return [tuple, missing, extra, wrong, noOutput, given, none, noList, either];
 };
 
 // Histories that must not compile. `npm run typecheck` fails if one starts to.
