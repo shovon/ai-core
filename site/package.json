@@ -2,15 +2,16 @@
   "name": "ai-patterns-site",
   "private": true,
   "type": "module",
-  "//": "Not a workspace, so that what builds the site is kept out of the lockfile the packages are released from. Run `npm install` here.",
+  "//": "Not a workspace, so that what builds the site is kept out of the lockfile the packages are released from. Run `npm install` here. The library is read as source from `../packages`, through the `@ai-patterns/source` condition, so an example on a page is run against whatever is checked out.",
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",
     "preview": "vitepress preview",
-    "test": "node --test \"*.test.ts\"",
+    "test": "node -C @ai-patterns/source --test \"*.test.ts\" \"written/**/*.test.ts\"",
     "typecheck": "tsc"
   },
   "devDependencies": {
+    "@ai-patterns/parts": "file:../packages/parts",
     "@types/node": "^26.6.6",
     "typescript": "^7.0.2",
     "vitepress": "^1.6.4"

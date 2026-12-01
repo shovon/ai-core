@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { address, site, type Source } from "./pages.ts";
+import { address, site, written, type Source } from "./pages.ts";
 
 const start: Source = {
   file: "README.md",
@@ -37,6 +37,8 @@ const guide: Source = {
     "## Settings",
     "",
     "See [what was tried here](#what-has-been-tried-1), and [the site](https://example.com/#top).",
+    "",
+    "There is [a closer look](https://shovon.github.io/ai-patterns/a-closer-look/settings#why).",
     "",
     "### What has been tried",
   ].join("\n"),
@@ -102,4 +104,17 @@ test("a link out of the repo is left as it is", () => {
 test("a link to a heading that is not there throws, and says which", () => {
   const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
   assert.throws(() => site({ start, guide: broken, anthropic }), /packages\/parts\/README\.md links to #no-such-heading/);
+});
+
+test("a link to the site by its full address leads to the same page from within", () => {
+  assert.match(page("guide/settings").text, /\[a closer look\]\(\/a-closer-look\/settings#why\)/);
+});
+
+test("a page written for the site is taken as it is, and named by its first heading", () => {
+  const text = "# What a history is `waiting` on\n\nSee [the loop](/guide/the-loop).";
+  assert.deepEqual(written("a-closer-look/waiting.md", text), {
+    path: "a-closer-look/waiting",
+    title: "What a history is waiting on",
+    text,
+  });
 });

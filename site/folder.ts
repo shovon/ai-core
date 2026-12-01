@@ -1,4 +1,4 @@
-// A folder on disk that holds a given set of text files and nothing else.
+// A folder on disk as a set of text files: read whole, or made to hold a given set and nothing else.
 
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -30,4 +30,21 @@ export const hold = (folder: string, files: ReadonlyMap<string, string>): void =
     const file = join(entry.parentPath, entry.name);
     if (!files.has(relative(folder, file))) rmSync(file);
   }
+};
+
+/** Every file in `folder`, as a map from its path inside the folder to its text. A folder that is not there holds nothing. */
+export const held = (folder: string): Map<string, string> => {
+  const files = new Map<string, string>();
+  let entries;
+  try {
+    entries = readdirSync(folder, { recursive: true, withFileTypes: true });
+  } catch {
+    return files;
+  }
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name);
+    files.set(relative(folder, file), readFileSync(file, "utf8"));
+  }
+  return files;
 };

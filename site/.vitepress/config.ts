@@ -1,18 +1,21 @@
 // The site's entry point. The three READMEs are read here, cut into pages, and
-// written to `pages/`, which is what VitePress builds. `pages/` is made anew
-// each time and is not checked in: to change what a page says, change the
-// README it was cut from.
+// written to `pages/`, which is what VitePress builds. What is in `written/`
+// goes there too, as it is: the pages written for the site alone, and the
+// files they show. `pages/` is made anew each time and is not checked in: to
+// change what a page says, change the README it was cut from, or its file in
+// `written/`.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { defineConfig } from "vitepress";
-import { hold } from "../folder.ts";
+import { held, hold } from "../folder.ts";
 import { slug } from "../markdown.ts";
-import { address, site, type Page, type Source } from "../pages.ts";
+import { address, site, written, type Page, type Source } from "../pages.ts";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const pages = fileURLToPath(new URL("../pages", import.meta.url));
+const own = fileURLToPath(new URL("../written", import.meta.url));
 
 const readmes = {
   start: "README.md",
@@ -22,12 +25,19 @@ const readmes = {
 
 const read = (file: string): Source => ({ file, text: readFileSync(join(repo, file), "utf8") });
 
-/** Read the READMEs, write the pages they make, and give the pages back. */
+/** Read the READMEs and what is in `written/`, write the pages they make, and give the pages back. */
 const make = () => {
-  const made = site({ start: read(readmes.start), guide: read(readmes.guide), anthropic: read(readmes.anthropic) });
-  const all = [made.start, ...made.guide, ...made.anthropic];
-  hold(pages, new Map(all.map((page) => [`${page.path}.md`, page.text])));
-  return made;
+  const cut = site({ start: read(readmes.start), guide: read(readmes.guide), anthropic: read(readmes.anthropic) });
+  const fromReadmes = new Map([cut.start, ...cut.guide, ...cut.anthropic].map((page) => [`${page.path}.md`, page.text]));
+  const asWritten = held(own);
+  for (const file of asWritten.keys())
+    if (fromReadmes.has(file)) throw new Error(`written/${file} is where a page cut from a README goes.`);
+  hold(pages, new Map([...fromReadmes, ...asWritten]));
+
+  const closer = [...asWritten]
+    .filter(([file]) => file.startsWith("a-closer-look/") && file.endsWith(".md"))
+    .map(([file, text]) => written(file, text));
+  return { ...cut, closer };
 };
 
 const made = make();
@@ -55,20 +65,22 @@ export default defineConfig({
       { text: "Start", link: address(made.start) },
       { text: "Guide", items: made.guide.map(entry) },
       { text: "Anthropic", items: made.anthropic.map(entry) },
+      { text: "A closer look", items: made.closer.map(entry) },
     ],
     socialLinks: [{ icon: "github", link: "https://github.com/shovon/ai-patterns" }],
   },
   vite: {
     plugins: [
       {
-        // While `npm run dev` is up, a saved README is cut again. A new or
-        // renamed section shows in the sidebar after a restart.
+        // While `npm run dev` is up, a saved README or a file in `written/`
+        // makes the pages again. A new page, or a new or renamed section,
+        // shows in the sidebar after a restart.
         name: "pages-from-readmes",
         configureServer(server) {
           const watched = Object.values(readmes).map((file) => join(repo, file));
-          server.watcher.add(watched);
-          server.watcher.on("change", (file) => {
-            if (watched.includes(file)) make();
+          server.watcher.add([...watched, own]);
+          server.watcher.on("all", (_, file) => {
+            if (watched.includes(file) || file.startsWith(own)) make();
           });
         },
       },

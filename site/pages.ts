@@ -1,6 +1,6 @@
-// Which pages the site has, and what each one says. The words are the READMEs':
-// nothing is written here but the rules for cutting them up and for where a
-// link leads once they are cut.
+// Which pages the site has, and what each one says. Most of the words are the
+// READMEs': here are the rules for cutting them up, and for where a link leads
+// once they are cut. A page written for the site alone is taken as it is.
 
 import { posix } from "node:path";
 import { cut, headings, raise, relink, type Heading } from "./markdown.ts";
@@ -12,6 +12,9 @@ export type Source = { file: string; text: string };
 export type Page = { path: string; title: string; text: string };
 
 export type Site = { start: Page; guide: Page[]; anthropic: Page[] };
+
+/** Where the site is read on the web, for a link to it from a README. */
+const onTheWeb = "https://shovon.github.io/ai-patterns/";
 
 /** Where the repo is read on the web, for a link to a file the site does not hold. */
 const onGitHub = "https://github.com/shovon/ai-patterns/blob/main/";
@@ -87,12 +90,15 @@ const pointsAt = (target: string, from: string): { file: string; anchor: string 
 /**
  * Where a link written in a file of the repo leads from a page of the site.
  *
- * - A link out of the repo is left as it is.
+ * - A link to the site by its full address, as a README has to write it,
+ *   leads to the same page from within.
+ * - Any other link out of the repo is left as it is.
  * - A link to a heading the site holds leads to its page.
  * - A link to anything else in the repo leads to GitHub.
  * - A link to a heading that its file does not have is a mistake, and throws.
  */
 const leadsTo = (target: string, from: string, sources: readonly Source[], cuts: readonly Cut[]): string => {
+  if (target.startsWith(onTheWeb)) return `/${target.slice(onTheWeb.length)}`;
   const pointed = pointsAt(target, from);
   if (!pointed) return target;
   const { file, anchor } = pointed;
@@ -113,7 +119,13 @@ const leadsTo = (target: string, from: string, sources: readonly Source[], cuts:
   throw new Error(`${from} links to ${target}, and ${file} has no heading by that name.`);
 };
 
-/** The site's pages, made from the three READMEs. */
+/** A page written for the site, from the Markdown file that holds it. Its title is its first heading. */
+export const written = (file: string, text: string): Page => {
+  const path = file.replace(/\.md$/, "");
+  return { path, title: (headings(text)[0]?.text ?? path).replaceAll("`", ""), text };
+};
+
+/** The pages made from the three READMEs. */
 export const site = (readmes: { start: Source; guide: Source; anthropic: Source }): Site => {
   const sources = Object.values(readmes);
   const start = onePage(readmes.start, "index", onTheStartPage);
