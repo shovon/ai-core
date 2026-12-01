@@ -820,7 +820,8 @@ export const answerToolCalls = <M extends AnyMessage>(
 //   }
 //
 // and so is `answer`, which makes the result of one call. `run` is whatever
-// you have that does what a call names:
+// you have that does what a call names: a switch, or a table of functions
+// that `Runs` checks against the tools.
 //
 //   const answer = async (call: ToolCall): Promise<ToolResult> => {
 //     try {
@@ -907,6 +908,41 @@ export type Infer<S> = S extends { const: infer C }
                       >
                     : { [key: string]: unknown }
                   : unknown;
+
+/**
+ * What each tool does, as a table: one function for every tool in a list,
+ * under the tool's name. Each function is given the input of a call to its
+ * own tool, typed by that tool's schema, and gives back what `toolResult`
+ * takes.
+ *
+ * It is a type and nothing more. The tools stay plain data, the functions are
+ * yours, and finding the one for a call and running it is your code. What the
+ * type adds is that the two lists cannot come apart:
+ *
+ * - A tool with no function is refused. So is a function under a name no tool
+ *   has, where the table is written out.
+ * - Each function is held to the input of its own tool.
+ * - A tool's name is read from its literal type, as `Infer` reads a schema's.
+ *   Held in a variable, a tool needs `as const`. Where one tool in the list
+ *   has lost its name, no table is accepted at all.
+ *
+ * `More` is whatever else each function is given after the input, such as a
+ * signal: `Runs<typeof tools, [signal: AbortSignal]>`.
+ *
+ * Give every tool a name of its own. Two tools with one name share one entry,
+ * and its function must take the input of either.
+ */
+export type Runs<
+  T extends readonly ToolSpec[],
+  More extends unknown[] = [],
+> = string extends T[number]["name"]
+  ? never
+  : {
+      [S in T[number] as S["name"]]: (
+        input: Infer<S["schema"]>,
+        ...more: More
+      ) => Promise<Output> | Output;
+    };
 
 /** What is wrong with a value, in words for the model; nothing if it fits. `at` is where the value sits. */
 type Check = (value: unknown, at: string) => readonly string[];

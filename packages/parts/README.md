@@ -171,7 +171,7 @@ When the model calls one, `parse(schema, call.input)` reads the call's input. Th
 
 - It throws unless the input fits the schema, naming everything wrong with it. Given to the model as an error result, that lets it correct the call.
 - The schema may use `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`, `minLength`, `maxLength`, `minimum`, `maximum`, `minItems` and `maxItems`. Any other keyword that asserts something is a mistake in the schema, because it would be told to the model and never enforced. `parse` then throws a schema error whatever the input, and `isSchemaError` tells it from what a model got wrong.
-- A schema held in a variable needs `as const` to type the input, as above.
+- A schema held in a variable needs `as const` to type the input, as above. It keeps the tool's name as well, which is what lets a table of what each tool does be checked against the tools: see [Change the loop](#change-the-loop).
 - For a schema outside that subset, check the input your own way.
 
 ## The loop
@@ -194,7 +194,8 @@ import {
 } from "@ai-patterns/parts";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
-// What each call does: a switch here, but a table of functions or a queue would do.
+// What each call does: a switch here, but a queue would do, or a table of functions.
+// "Change the loop" has the table, checked against the tools.
 const run = async (call: ToolCall) => {
   switch (call.name) {
     case "read_file":
@@ -254,6 +255,43 @@ A history may hold tool calls that were never answered, from a turn that was cut
 ## Change the loop
 
 Every policy is an edit to those few lines.
+
+Keep what each tool does in a table, apart from the tools, and have the compiler check one against the other:
+
+```ts
+import { readdir, readFile } from "node:fs/promises";
+import { parse, type Output, type Runs, type ToolCall, type ToolSpec } from "@ai-patterns/parts";
+
+const listFilesTool = {
+  name: "list_files",
+  description: "List the files in a folder.",
+  schema: { type: "object", properties: { folder: { type: "string" } }, required: ["folder"] },
+} as const satisfies ToolSpec;
+const tools = [readFileTool, listFilesTool];
+
+// One function for each tool, under the tool's name, given that tool's input.
+const runs: Runs<typeof tools> = {
+  read_file: ({ path }) => readFile(path, "utf8"),
+  list_files: async ({ folder }) => (await readdir(folder)).join("\n"),
+};
+
+// This takes the place of the switch. `answer` and the loop stay as they are.
+const run = (call: ToolCall) => {
+  const tool = tools.find((known) => known.name === call.name);
+  if (!tool) throw new Error(`unknown tool: ${call.name}`);
+  // The one line taken on trust: the tool and the function found by one name belong together.
+  const does = runs[tool.name] as (input: unknown) => Promise<Output> | Output;
+  return does(parse(tool.schema, call.input));
+};
+```
+
+- `Runs` is a type and nothing more. A tool is still plain data with no function on it, and finding the function for a call and running it is still your code.
+- A tool with no function does not compile, so a tool added to `tools` cannot be left with nothing to run. Neither does a function that reads another tool's input, or a function under a name no tool has, where the table is written out.
+- A tool's name is read from its type, so each tool needs `as const`. Where one tool in the list has lost its name, no table is accepted at all.
+- Send the list the table is typed by. A request given some other list of tools is checked against nothing.
+- Give every tool a name of its own. Two tools with one name share one entry, and its function must take the input of either.
+- A list of tools put together while the program runs has no names to read, so `Runs` cannot check it. Keep a plain `Record` of functions, and check that every tool has one when the list is made.
+- What else each function is given comes after the input. `Runs<typeof tools, [signal: AbortSignal]>` types each as `(input, signal)`, for the signal in [Cancelling](#cancelling).
 
 Stop after so many requests:
 
