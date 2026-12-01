@@ -116,5 +116,12 @@ test("a page written for the site is taken as it is, and named by its first head
     path: "a-closer-look/waiting",
     title: "What a history is waiting on",
     text,
+    order: Infinity,
   });
+});
+
+test("a page written for the site may say where it comes in the list", () => {
+  const page = written("a-closer-look/first.md", "---\norder: 1\n---\n\n# First\n\norder: 9\n");
+  assert.equal(page.order, 1);
+  assert.equal(page.title, "First");
 });

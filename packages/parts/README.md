@@ -176,7 +176,7 @@ When the model calls one, `parse(schema, call.input)` reads the call's input. Th
 
 ## The loop
 
-There is no agent loop in the library. A loop is the same call made again with a longer history, and running the tools is part of it:
+There is no agent loop in the library. A loop is the same call made again with a longer history, and running the tools is part of it. [The loop, from the ground up](https://shovon.github.io/ai-patterns/a-closer-look/the-loop-from-the-ground-up) says why it has this shape, with a picture of it. This is the loop:
 
 ```ts
 import { readFile } from "node:fs/promises";

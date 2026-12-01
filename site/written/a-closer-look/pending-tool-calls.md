@@ -1,3 +1,7 @@
+---
+order: 2
+---
+
 # What a history is waiting on
 
 After each reply from the model, a loop has one thing to find out: is there anything for me to run? `pendingToolCalls` answers that. Give it a history, and it gives back the tool calls that are waiting for a result.

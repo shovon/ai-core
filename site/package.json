@@ -13,6 +13,7 @@
   "devDependencies": {
     "@ai-patterns/parts": "file:../packages/parts",
     "@types/node": "^26.6.6",
+    "mermaid": "^12.4.0",
     "typescript": "^7.0.2",
     "vitepress": "^1.6.4"
   }
