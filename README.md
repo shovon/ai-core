@@ -39,7 +39,7 @@ for (;;) {
 }
 ```
 
-The whole of it is in [the README of `@ai-patterns/parts`](packages/parts/README.md): streaming, the full loop, structured output, files, sources and caching.
+The whole of it is in [the README of `@ai-patterns/parts`](packages/parts/README.md): streaming, the full loop, structured output, files, sources and caching. [The documentation site](https://shovon.github.io/ai-patterns/) says the same, a page to a subject.
 
 ## Packages
 
@@ -74,6 +74,8 @@ npm run lint
 Inside the workspace the packages are read as source, so none of those needs a build. `npm run build` makes what is published: each package's `dist/`.
 
 A package in the workspace depends on them as `"*"`, and reads them as source by naming the `@ai-patterns/source` condition: `node -C @ai-patterns/source`, `customConditions` in a tsconfig, or `resolve.conditions` in Vite. Without the condition they are read from `dist/`.
+
+The documentation site is made by [`site/`](site), which is not part of the workspace: it has a lockfile of its own, so run `npm install` there too. Its pages are cut from the READMEs each time it is built, so what a page says is changed in the README it came from. In `site/`, `npm run dev` shows the site as you write, and `npm run build` makes it.
 
 A pull request that changes a published package says so with a changeset: run `npx changeset` and commit the file it writes. [.changeset/README.md](.changeset/README.md) says how big a change to call it.
 
