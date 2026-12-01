@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/core": minor
+"@ai-patterns/parts": minor
 ---
 
 A source now supports all the text directly before it, not only the one text part before it. So how text is cut into parts never changes what a history means: text parts one after another mean the same as one part with their texts joined.

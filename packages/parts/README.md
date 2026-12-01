@@ -1,11 +1,13 @@
-# @ai-patterns/core
+# @ai-patterns/parts
 
 Plain values and functions for talking to a model. A conversation is an array you own, a provider is a function that streams a reply, and an agent is a `for` loop you write. Nothing here has dependencies, and nothing here needs the library to be read back: a history is plain JSON.
+
+The package is named for what a message is made of and what a provider streams. Messages, the one interface a provider fits and the functions over a history are here too.
 
 ## Setup
 
 ```sh
-npm install @ai-patterns/core
+npm install @ai-patterns/parts
 ```
 
 The package is an ES module with its types included, and it has no dependencies.
@@ -37,7 +39,7 @@ The examples below call this `provider`. The settings are anything Anthropic's `
 ## Ask once
 
 ```ts
-import { text, user } from "@ai-patterns/core";
+import { text, user } from "@ai-patterns/parts";
 
 const answer = await text(provider({ messages: [user("Write a haiku about rain.")] }));
 ```
@@ -47,7 +49,7 @@ const answer = await text(provider({ messages: [user("Write a haiku about rain."
 A request can also carry standing instructions:
 
 ```ts
-import { text, user } from "@ai-patterns/core";
+import { text, user } from "@ai-patterns/parts";
 
 const answer = await text(provider({ system: "Answer in French.", messages: [user("Hello.")] }));
 ```
@@ -57,7 +59,7 @@ const answer = await text(provider({ system: "Answer in French.", messages: [use
 A provider returns an async iterable. Text arrives in pieces; print each as it comes.
 
 ```ts
-import { isText, user } from "@ai-patterns/core";
+import { isText, user } from "@ai-patterns/parts";
 
 for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
   if (isText(chunk)) process.stdout.write(chunk.text);
@@ -67,7 +69,7 @@ for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
 To show a reply while it grows, fold the chunks with `append`. It is pure: each call returns a new reply, and a turn still arriving has no `end` yet.
 
 ```ts
-import { append, user, type Reply } from "@ai-patterns/core";
+import { append, user, type Reply } from "@ai-patterns/parts";
 import type { AnthropicOut } from "@ai-patterns/anthropic-provider";
 
 let reply: Reply<AnthropicOut> = [];
@@ -90,7 +92,7 @@ The stream is the request itself, so the loop is all there is to manage:
 A provider may also tell of a tool call while the model is still writing it. The input then arrives as `tool_input` parts, and `isToolInput` picks them out.
 
 ```ts
-import { isText, isToolInput, user } from "@ai-patterns/core";
+import { isText, isToolInput, user } from "@ai-patterns/parts";
 
 for await (const chunk of provider({ messages: [user("What does package.json depend on?")], tools })) {
   if (isText(chunk)) process.stdout.write(chunk.text);
@@ -133,7 +135,7 @@ The history is an array of messages, and it is the whole state. To continue, add
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
-import { collect, user } from "@ai-patterns/core";
+import { collect, user } from "@ai-patterns/parts";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const messages: AnthropicMessage[] = [user("My name is Ada.")];
@@ -155,7 +157,7 @@ How text is cut into parts never changes what a history means. Text parts one af
 To the library, a tool is plain data: a name, a description and a JSON Schema for its input. That is what the model is told. What a call does is your code. The library never runs a tool.
 
 ```ts
-import type { ToolSpec } from "@ai-patterns/core";
+import type { ToolSpec } from "@ai-patterns/parts";
 
 const readFileTool = {
   name: "read_file",
@@ -189,7 +191,7 @@ import {
   user,
   type ToolCall,
   type ToolResult,
-} from "@ai-patterns/core";
+} from "@ai-patterns/parts";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 // What each call does: a switch here, but a table of functions or a queue would do.
@@ -304,7 +306,7 @@ const messages: AnthropicMessage[] = results.reduce(append, loaded);
 To get the answer as JSON that fits a schema, which vendors call structured outputs, put the schema on the request as `shape`. It is plain data. The answer comes back as text: `JSON.parse` reads it, and `parse(schema, value)`, the same function that reads a tool call's input, checks it and types it. The one schema is told to the model, types what `parse` returns, and is what the answer is checked against.
 
 ```ts
-import { parse, text, user } from "@ai-patterns/core";
+import { parse, text, user } from "@ai-patterns/parts";
 
 const triage = {
   type: "object",
@@ -348,7 +350,7 @@ Nothing enforces that style. Each provider sends what its vendor takes and refus
 A tool call's input and an answer asked for in a shape both arrive as the text of a JSON document, a piece at a time. `partial` reads what the text holds so far, where `JSON.parse` would throw until the last piece.
 
 ```ts
-import { isText, partial, user } from "@ai-patterns/core";
+import { isText, partial, user } from "@ai-patterns/parts";
 
 let written = "";
 for await (const chunk of provider({ messages: [user(email)], shape: { schema: triage } })) {
@@ -362,7 +364,7 @@ const ticket = parse(triage, JSON.parse(written));
 For a tool call, fold the stream with `append` and read the one `tool_input` part as it grows:
 
 ```ts
-import { append, isToolInput, partial, type Reply } from "@ai-patterns/core";
+import { append, isToolInput, partial, type Reply } from "@ai-patterns/parts";
 
 let reply: Reply<AnthropicOut> = [];
 for await (const chunk of provider({ messages, tools })) {
@@ -385,7 +387,7 @@ for await (const chunk of provider({ messages, tools })) {
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { file, text, user } from "@ai-patterns/core";
+import { file, text, user } from "@ai-patterns/parts";
 
 const seen = await text(provider({ messages: [user("What is in this picture?", file("image/png", await readFile("cat.png")))] }));
 ```
@@ -399,7 +401,7 @@ A file may carry Anthropic's own settings for it, in its `settings`, under Anthr
 A file given by link is fetched by the vendor, not by you. That fails when the link is private, local or needs credentials, and some files cannot be given by link at all: Anthropic takes a text file only as its text. The library does no fetching. Fetch the file yourself and give its bytes:
 
 ```ts
-import { file, user, type FilePart, type TextPart, type UserMessage } from "@ai-patterns/core";
+import { file, user, type FilePart, type TextPart, type UserMessage } from "@ai-patterns/parts";
 
 // A linked file as its bytes. Everything else about the part is kept, a hint included.
 const fetched = async (part: FilePart & { url: string }, get: typeof fetch): Promise<FilePart> => {
@@ -442,7 +444,7 @@ With Anthropic, a document is cited only if it was sent with citations switched 
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { collect, file, isSource, isText, supported, user } from "@ai-patterns/core";
+import { collect, file, isSource, isText, supported, user } from "@ai-patterns/parts";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const report = {
@@ -673,7 +675,7 @@ The computer and browser toolsets go in the settings too. A call to one of their
 A provider is one function: it takes a request and returns an async iterable of parts, with one `end` chunk closing each turn. That is all a fake for a test needs.
 
 ```ts
-import { text, user, type AnyMessage, type Provider, type TextPart } from "@ai-patterns/core";
+import { text, user, type AnyMessage, type Provider, type TextPart } from "@ai-patterns/parts";
 
 const canned: Provider<AnyMessage, TextPart> = async function* () {
   yield { type: "text", text: "Hello." };
@@ -719,7 +721,7 @@ For a real one:
 Code that only needs text can ask for the narrowest provider, and any richer one fits:
 
 ```ts
-import { text, user, type Part, type Provider, type TextPart, type UserMessage } from "@ai-patterns/core";
+import { text, user, type Part, type Provider, type TextPart, type UserMessage } from "@ai-patterns/parts";
 
 const summarise = (provider: Provider<UserMessage<TextPart>, Part>) => (document: string) =>
   text(provider({ messages: [user(`Summarise: ${document}`)] }));
@@ -733,7 +735,7 @@ const summarise = (provider: Provider<UserMessage<TextPart>, Part>) => (document
 - `appending(rule)` is `append` with a rule of yours, and `collecting(rule)` is `collect` with it.
 
 ```ts
-import { appending, collecting, join, type Join, type Part, type TextPart } from "@ai-patterns/core";
+import { appending, collecting, join, type Join, type Part, type TextPart } from "@ai-patterns/parts";
 
 // Audio, a piece at a time. Each piece is the base64 of its own bytes, so
 // pieces are kept side by side and never joined as strings.

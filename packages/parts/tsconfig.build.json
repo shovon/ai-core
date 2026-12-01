@@ -1,5 +1,5 @@
 {
-  // Builds what is published: `dist/core.js` and `dist/core.d.ts`. The tests
+  // Builds what is published: `dist/parts.js` and `dist/parts.d.ts`. The tests
   // are left out.
   "extends": "./tsconfig.json",
   "compilerOptions": {
@@ -16,5 +16,5 @@
     // package is one file.
     "allowImportingTsExtensions": false
   },
-  "include": ["core.ts"]
+  "include": ["parts.ts"]
 }

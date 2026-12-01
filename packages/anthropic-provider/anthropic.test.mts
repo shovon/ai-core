@@ -48,7 +48,7 @@ import {
   type ToolCall,
   type ToolInputPart,
   type ToolSpec,
-} from "@ai-patterns/core";
+} from "@ai-patterns/parts";
 
 // The real SDK, with fetch replaced by canned server-sent-event replies.
 const sse = (events: object[]) =>
