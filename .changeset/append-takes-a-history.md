@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/core": patch
+"@ai-patterns/parts": patch
 ---
 
 `append` now adds to a whole history as it adds to a reply. It reads only the last message, so the user messages before it change nothing.

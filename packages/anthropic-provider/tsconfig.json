@@ -3,8 +3,8 @@
   // `tsconfig.build.json`). `node --test` runs the files as they are, which
   // is why imports name their `.ts`.
   "compilerOptions": {
-    // Core is read as source, not as its build: see `exports` in its
-    // package.json.
+    // `@ai-patterns/parts` is read as source, not as its build: see `exports`
+    // in its package.json.
     "customConditions": ["@ai-patterns/source"],
     "target": "esnext",
     "module": "nodenext",

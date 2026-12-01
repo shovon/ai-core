@@ -1,21 +1,21 @@
 {
-  "name": "@ai-patterns/core",
+  "name": "@ai-patterns/parts",
   "version": "0.2.0",
   "description": "Plain values and functions for talking to a model: parts, messages, one provider port, and the pieces of a tool loop.",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/shovon/ai-core.git",
-    "directory": "packages/core"
+    "directory": "packages/parts"
   },
   "type": "module",
-  "types": "./dist/core.d.ts",
+  "types": "./dist/parts.d.ts",
   "//": "Inside this workspace the package is run as source, through the `@ai-patterns/source` condition, so nothing here needs a build. What is published is `dist/`, built by `prepack`.",
   "exports": {
     ".": {
-      "@ai-patterns/source": "./core.ts",
-      "types": "./dist/core.d.ts",
-      "default": "./dist/core.js"
+      "@ai-patterns/source": "./parts.ts",
+      "types": "./dist/parts.d.ts",
+      "default": "./dist/parts.js"
     }
   },
   "files": [
