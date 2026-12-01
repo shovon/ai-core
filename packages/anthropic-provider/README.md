@@ -1,6 +1,6 @@
 # @ai-patterns/anthropic-provider
 
-Anthropic's API as a provider for [`@ai-patterns/parts`](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md). Anthropic's SDK is yours to install, and the provider is made with a client from it: Anthropic's own, or one for [Bedrock, Vertex AI or Foundry](#claude-on-bedrock-vertex-ai-or-foundry).
+Anthropic's API as a provider for [`@ai-patterns/parts`](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md). Anthropic's SDK is yours to install, and the provider is made with a client from it: Anthropic's own, or one for [Bedrock, Vertex AI or Foundry](#claude-on-bedrock-vertex-ai-or-foundry). Another vendor's API that works like Anthropic's gets [a provider under its own name](#another-vendors-api-that-works-like-anthropics).
 
 ```sh
 npm install @ai-patterns/parts @ai-patterns/anthropic-provider @anthropic-ai/sdk
@@ -40,6 +40,66 @@ const claude = anthropic(new AnthropicBedrock());
 - The type is exported as `AnthropicClient`, for a provider of your own. Anything with that one call is one, such as a client of yours that wraps the SDK's.
 
 Each client was checked with its `fetch` replaced: the request goes to that cloud's address, and the reply is read whole. None was run against a live cloud. Whether one cloud takes a history that another made was not tried.
+
+## Another vendor's API that works like Anthropic's
+
+Some vendors serve an API that takes and gives what Anthropic's does, for models of their own. Anthropic's SDK reaches one through a client's `baseURL`. The provider for it is made by `named`, under the vendor's name:
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { text, user } from "@ai-patterns/parts";
+import { named } from "@ai-patterns/anthropic-provider";
+
+const { provider, params, read } = named("deepseek");
+
+const deepseek = provider(
+  new Anthropic({ baseURL: "https://api.deepseek.com/anthropic", apiKey: process.env.DEEPSEEK_API_KEY }),
+);
+
+const answer = await text(
+  deepseek({
+    messages: [user("Write a haiku about rain.")],
+    settings: { deepseek: { model: "deepseek-v4-pro", max_tokens: 8000 } },
+  }),
+);
+```
+
+- The name is the vendor's, and yours to choose. The provider reads its settings under it, as `settings.deepseek`. What it yields goes by it: every `native` part, and the entry in a `details`. An error it throws begins with it.
+- `anthropic` is what `named("anthropic")` gives. Everything this README and the library's say of Anthropic's provider holds under another name, with that name where `anthropic` stands.
+- `params` and `read` are the two halves under that name, for [making the call yourself](#make-the-call-yourself).
+- The types take the name: `AnthropicRequest<"deepseek">`, `AnthropicMessage<"deepseek">`, `AnthropicOut<"deepseek">`. With no name given, a type is Anthropic's.
+- For Claude on a cloud, use `anthropic`. The model and its blocks are Anthropic's there, so the name is too.
+
+### Why the name matters
+
+One history can pass between the vendor's provider and Anthropic's, because each sends back only what is its own:
+
+```ts
+import { collect, user } from "@ai-patterns/parts";
+import { anthropic, type AnthropicMessage } from "@ai-patterns/anthropic-provider";
+
+const claude = anthropic(new Anthropic());
+
+// A history either may add to: each one's hints and details, by name.
+const messages: AnthropicMessage<"anthropic" | "deepseek">[] = [user("Why is the sky blue?")];
+messages.push(...(await collect(deepseek({ messages, settings: { deepseek: { model: "deepseek-v4-pro", max_tokens: 8000 } } }))));
+messages.push(user("And at sunset?"));
+messages.push(...(await collect(claude({ messages, settings: { anthropic: { model: "claude-opus-5-5", max_tokens: 64000 } } }))));
+```
+
+- The vendor's thinking is a `native` part under the vendor's name. Anthropic's provider leaves it out, and sends the turn's words.
+- With `anthropic(client)` pointed at the vendor, that thinking would be stored as Anthropic's. Sent to Anthropic later, it would go along, with a signature Anthropic did not make.
+- It holds the other way too: the vendor is never sent Anthropic's thinking, nor what Anthropic's own tools did.
+- The same goes for sources, a call's toolset, and every hint: each provider reads the entry under its own name and no other.
+- Settings addressed to Anthropic are never sent to the vendor. A request with none under the vendor's name is refused before anything is sent.
+
+### What the vendor takes
+
+- The provider sends what the request says, in Anthropic's form. A vendor may not take every setting, tool or beta that Anthropic does, and its API reports what it does not take.
+- The types are the SDK's under every name. So a setting is checked as one Anthropic defines, and a block reads as Anthropic's does. What the vendor's API puts in a block is the vendor's to say.
+- The call is the SDK's `client.beta.messages.stream`, which posts to `/v1/messages` under the client's `baseURL`.
+
+DeepSeek's documentation gives the address above. The provider was checked under another name with the SDK's `fetch` replaced: the request goes to that address, and a history crosses between the two names as described. Nothing was run against a vendor's live API.
 
 ## Betas
 

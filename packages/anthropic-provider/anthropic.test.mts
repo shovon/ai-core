@@ -9,9 +9,12 @@ import { AnthropicFoundry } from "@anthropic-ai/foundry-sdk";
 import { AnthropicVertex } from "@anthropic-ai/vertex-sdk";
 import {
   anthropic,
+  named,
   params,
   read,
+  type AnthropicBody,
   type AnthropicClient,
+  type AnthropicEnd,
   type AnthropicMessage,
   type AnthropicOut,
   type AnthropicOwnTool,
@@ -1936,7 +1939,7 @@ test("a request with no settings for Anthropic is refused here, and nothing is s
   for (const settings of without)
     await assert.rejects(
       collect(loose({ messages: [user("hi")], settings })),
-      /a request needs Anthropic's settings, in settings\.anthropic/,
+      /^Error: anthropic: a request needs this provider's settings, in settings\.anthropic: /,
     );
   assert.equal(sent.length, 0);
 });
@@ -3582,6 +3585,411 @@ export const taken = (
   // @ts-expect-error and a client with no such call is not one
   anthropic({ messages: own.messages }),
 ];
+
+// ── Another vendor's API, under its own name ────────────────────────────────
+// A vendor may serve an API that takes and gives what Anthropic's does. Its
+// provider is made by `named`, under the vendor's name, so that neither
+// vendor's parts and settings are taken for the other's.
+
+const deepseek = named("deepseek");
+type DeepseekRequest = AnthropicRequest<"deepseek">;
+const theirOptions = { model: "deepseek-v4-pro", max_tokens: 1024 };
+
+const isEntries = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+/**
+ * The same value under another provider's name: on its native parts, and in
+ * every `settings` and `details`. Nothing else in it is touched.
+ */
+const renamed = (value: unknown, from: string, to: string): any => {
+  if (Array.isArray(value)) return value.map((one) => renamed(one, from, to));
+  if (!isEntries(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, held]) => {
+      if (key === "provider" && value.type === "native")
+        return [key, held === from ? to : held];
+      if ((key === "settings" || key === "details") && isEntries(held))
+        return [
+          key,
+          Object.fromEntries(
+            Object.entries(held).map(([name, entry]) => [
+              name === from ? to : name,
+              entry,
+            ]),
+          ),
+        ];
+      return [key, renamed(held, from, to)];
+    }),
+  );
+};
+
+// A request that holds everything the provider reads under its name: a hint
+// on a system part, a file's settings, its own thinking and source, a call
+// that names its toolset, a result's settings, a tool's settings, and the
+// request's.
+const navigates = member("browser", "navigate", "toolu_1", { url: "example.com" });
+const everything: AnthropicRequest = {
+  system: [
+    {
+      type: "text",
+      text: "Be brief.",
+      settings: { anthropic: { cache_control: { type: "ephemeral" } } },
+    },
+  ],
+  messages: [
+    user("what moved margins?", {
+      ...file("application/pdf", new Uint8Array([1, 2, 3])),
+      settings: { anthropic: { title: "Q3 report", citations: { enabled: true } } },
+    }),
+    {
+      from: "model",
+      end: "stop",
+      content: [
+        {
+          type: "native",
+          provider: "anthropic",
+          value: { type: "thinking", thinking: "hmm", signature: "sig" },
+        },
+        { type: "text", text: "Mainly on freight." },
+        { type: "source", span: 8, quote: onPage.cited_text, details: { anthropic: onPage } },
+        navigates,
+      ],
+    },
+    {
+      from: "tool",
+      content: [
+        {
+          ...toolResult(navigates, "Navigated."),
+          settings: { anthropic: { browser_state: { tabs } } },
+        },
+      ],
+    },
+  ],
+  tools: [{ ...weather, settings: { anthropic: { strict: true } } }],
+  settings: { anthropic: { ...options, tools: [browser] } },
+};
+// What only the provider whose name it is under sends.
+const ownOnly = [
+  "cache_control",
+  "Q3 report",
+  "thinking",
+  "cited_text",
+  "toolset_name",
+  "browser_state",
+  "strict",
+  "browser_toolset_20260801",
+];
+
+test("one history across Anthropic and a vendor whose API is alike: each gets its own thinking back, and only its own", async () => {
+  const toAnthropic: any[] = [];
+  const toDeepseek: any[] = [];
+  const claude = claudeWith(
+    client(toAnthropic, thinksThenSays("A1"), thinksThenSays("A2")),
+    options,
+  );
+  const theirs = deepseek.provider(
+    client(toDeepseek, thinksThenSays("D1"), thinksThenSays("D2")),
+  );
+  const deep = (request: Omit<DeepseekRequest, "settings">) =>
+    theirs({ ...request, settings: { deepseek: theirOptions } });
+
+  const messages: PortableMessage[] = [];
+  // Both fit the one type any provider for a portable history fits.
+  const hit = async (
+    provider: Provider<
+      PortableMessage,
+      | TextPart
+      | SourcePart
+      | ReasoningPart
+      | ToolInputPart
+      | ToolCall
+      | NativePart
+    >,
+    prompt: string,
+  ) => {
+    messages.push(user(prompt));
+    messages.push(...(await collect(provider({ messages }))));
+  };
+  await hit(claude, "one");
+  await hit(deep, "two");
+  await hit(claude, "three");
+  await hit(deep, "four");
+
+  // Each is asked for its own model.
+  assert.deepEqual(
+    [...toAnthropic, ...toDeepseek].map((body) => body.model),
+    ["claude-opus-5-5", "claude-opus-5-5", "deepseek-v4-pro", "deepseek-v4-pro"],
+  );
+  // Second hit, to the vendor: Anthropic's turn is its words, without its thinking.
+  assert.deepEqual(toDeepseek[0].messages.map(blocks), ["text", "text", "text"]);
+  // Third hit, to Anthropic: its own thinking, as it signed it; the vendor's turn is its words.
+  assert.deepEqual(toAnthropic[1].messages.map(blocks), [
+    "text",
+    "thinking+text",
+    "text",
+    "text",
+    "text",
+  ]);
+  assert.equal(toAnthropic[1].messages[1].content[0].signature, "sig");
+  assert.deepEqual(toAnthropic[1].messages[3].content, [
+    { type: "text", text: "D1" },
+  ]);
+  // Fourth hit, to the vendor: its own thinking, and still none of Anthropic's.
+  assert.deepEqual(toDeepseek[1].messages.map(blocks), [
+    "text",
+    "text",
+    "text",
+    "thinking+text",
+    "text",
+    "text",
+    "text",
+  ]);
+
+  // The history lost nothing, and says whose each turn is: on its thinking,
+  // and on what was said of the response.
+  const turns = messages.filter((m) => m.from === "model");
+  assert.deepEqual(
+    turns.map((m) =>
+      m.content.flatMap((p) => (p.type === "native" ? [p.provider] : [])),
+    ),
+    [["anthropic"], ["deepseek"], ["anthropic"], ["deepseek"]],
+  );
+  assert.deepEqual(
+    turns.map((m) => Object.keys(m.details ?? {})),
+    [["anthropic"], ["deepseek"], ["anthropic"], ["deepseek"]],
+  );
+});
+
+test("under another name the provider is the same but for the name: in what it yields, and in what it asks", async () => {
+  for (const reply of [
+    thinksThenCalls,
+    citing,
+    searchesThenAnswers,
+    callsMember("computer", "screenshot", {}),
+  ]) {
+    const ours = await Array.fromAsync(anthropic(client([], reply))(asksWeather));
+    const theirs = await Array.fromAsync(
+      deepseek.provider(client([], reply))(
+        renamed(asksWeather, "anthropic", "deepseek"),
+      ),
+    );
+    assert.deepEqual(renamed(theirs, "deepseek", "anthropic"), ours);
+    // Nothing it yields goes by Anthropic's name.
+    assert.ok(!JSON.stringify(theirs).includes('"anthropic"'));
+    assert.ok(JSON.stringify(ours).includes('"anthropic"'));
+  }
+
+  // What it asks is the same, word for word, with everything it reads put
+  // under its name.
+  const asked = params(everything);
+  for (const own of ownOnly) assert.ok(JSON.stringify(asked).includes(own), own);
+  assert.deepEqual(
+    deepseek.params(renamed(everything, "anthropic", "deepseek")),
+    asked,
+  );
+});
+
+test("a request made for one name, sent under another: nothing that was addressed to the first goes along", () => {
+  // Everything here is Anthropic's, but for the settings the vendor needs.
+  const crossed = deepseek.params({
+    ...everything,
+    settings: { ...everything.settings, deepseek: theirOptions },
+  });
+  for (const own of ownOnly)
+    assert.ok(!JSON.stringify(crossed).includes(own), own);
+  // What any provider can read is all that is sent.
+  assert.deepEqual(JSON.parse(JSON.stringify(crossed)), {
+    ...theirOptions,
+    system: "Be brief.",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "what moved margins?" },
+          {
+            type: "document",
+            source: { type: "base64", media_type: "application/pdf", data: "AQID" },
+          },
+        ],
+      },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Mainly on freight." },
+          {
+            type: "tool_use",
+            id: "toolu_1",
+            name: "navigate",
+            input: { url: "example.com" },
+          },
+        ],
+      },
+      {
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "toolu_1",
+            content: [{ type: "text", text: "Navigated." }],
+          },
+        ],
+      },
+    ],
+    tools: [
+      {
+        name: "get_weather",
+        description: "Weather.",
+        input_schema: { type: "object" },
+      },
+    ],
+  });
+  // And the other way round it is the same.
+  const back = params({
+    ...renamed(everything, "anthropic", "deepseek"),
+    settings: { deepseek: everything.settings.anthropic, anthropic: theirOptions },
+  });
+  assert.deepEqual(back, crossed);
+});
+
+test("under another name, settings addressed to Anthropic are not read, and an error says whose it is", async () => {
+  const sent: any[] = [];
+  // As code that knows nothing of the vendor might call it.
+  const loose = deepseek.provider(client(sent)) as (
+    request: any,
+  ) => AsyncIterable<Part>;
+  // Anthropic's settings name a model of Anthropic's. They are not sent on.
+  await assert.rejects(
+    collect(loose({ messages: [user("hi")], settings: { anthropic: options } })),
+    /^Error: deepseek: a request needs this provider's settings, in settings\.deepseek: /,
+  );
+  await assert.rejects(
+    collect(
+      loose({
+        messages: [user("hi")],
+        settings: { deepseek: { ...theirOptions, tools: "web_search" } },
+      }),
+    ),
+    /^Error: deepseek: settings\.deepseek\.tools has to be a list$/,
+  );
+  await assert.rejects(
+    collect(
+      loose({
+        messages: [user(file("text/plain", new URL("https://example.com/a.txt")))],
+        settings: { deepseek: theirOptions },
+      }),
+    ),
+    /^Error: deepseek: cannot send a text\/plain file by link$/,
+  );
+  assert.equal(sent.length, 0);
+});
+
+test("where the vendor's API is, is the client's to say: the request goes to its address", async () => {
+  const asked: { url: string; body: any }[] = [];
+  const sdk = new Anthropic({
+    baseURL: "https://api.deepseek.com/anthropic",
+    apiKey: "their-key",
+    fetch: async (url, init) => {
+      asked.push({ url: String(url), body: JSON.parse(String(init?.body)) });
+      return new Response(says("Hi."), {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  });
+  const reply: readonly AnthropicMessage<"deepseek">[] = await collect(
+    deepseek.provider(sdk)({
+      messages: [user("hi")],
+      settings: { deepseek: theirOptions },
+    }),
+  );
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]!.url, "https://api.deepseek.com/anthropic/v1/messages");
+  assert.equal(asked[0]!.body.model, "deepseek-v4-pro");
+  const [turn] = reply;
+  assert.ok(turn?.from === "model");
+  assert.equal(turn.details?.deepseek?.id, "msg_1");
+});
+
+test("under Anthropic's name, `named` gives the package's own `params`, `read` and `anthropic`", async () => {
+  const own = named("anthropic");
+  assert.deepEqual(own.params(everything), params(everything));
+  for (const reply of [thinksThenCalls, citing, searchesThenAnswers]) {
+    const yielded = await Array.fromAsync(anthropic(client([], reply))(asksWeather));
+    assert.deepEqual(
+      await Array.fromAsync(own.provider(client([], reply))(asksWeather)),
+      yielded,
+    );
+    assert.deepEqual(
+      await Array.fromAsync(
+        own.read(client([], reply).beta.messages.stream(params(asksWeather))),
+      ),
+      yielded,
+    );
+  }
+});
+
+// Must compile, and must not where marked: the name is in the types.
+export const underAName = (sdk: Anthropic, end: AnthropicEnd<"deepseek">) => {
+  const deep = deepseek.provider(sdk);
+  const settings = { deepseek: theirOptions };
+  deep({ messages: [], settings });
+  // @ts-expect-error its settings go under its own name, not under Anthropic's
+  deep({ messages: [], settings: { anthropic: options } });
+  // @ts-expect-error and Anthropic's provider takes none under another name
+  anthropic(sdk)({ messages: [], settings });
+  // A hint for it goes under its name, and is checked as Anthropic's are.
+  const hinted = { cache_control: { type: "ephemeral" } } as const;
+  deep({
+    messages: [
+      { from: "user", content: [{ type: "text", text: "hi", settings: { deepseek: hinted } }] },
+    ],
+    tools: [{ ...weather, settings: { deepseek: { strict: true } } }],
+    settings,
+  });
+  deep({
+    messages: [
+      {
+        from: "user",
+        // @ts-expect-error a hint has to be one the API defines
+        content: [{ type: "text", text: "hi", settings: { deepseek: { loud: true } } }],
+      },
+    ],
+    settings,
+  });
+  // The two halves take and give the same, under the same name.
+  const body: AnthropicBody = deepseek.params({ messages: [], settings });
+  const parts: AsyncIterable<AnthropicOut<"deepseek"> | AnthropicEnd<"deepseek">> =
+    deepseek.read(sdk.beta.messages.stream(body));
+  // What it says of a response is under its name.
+  const id: string | undefined = end.details?.deepseek.id;
+  // A history either made is one the other takes.
+  const ours: AnthropicMessage[] = [];
+  const theirs: AnthropicMessage<"deepseek">[] = [];
+  deep({ messages: ours, settings });
+  anthropic(sdk)({ messages: theirs, settings: { anthropic: options } });
+  // One history may be typed for both: each one's hints and details, by name.
+  const both: AnthropicMessage<"anthropic" | "deepseek">[] = [...ours, ...theirs];
+  deep({ messages: both, settings });
+  anthropic(sdk)({ messages: both, settings: { anthropic: options } });
+  // And a reply from either is added to it.
+  const add = async () => {
+    both.push(...(await collect(deep({ messages: both, settings }))));
+    both.push(
+      ...(await collect(
+        anthropic(sdk)({ messages: both, settings: { anthropic: options } }),
+      )),
+    );
+  };
+  // It is a provider of its own kind: what it takes and gives is not Anthropic's.
+  const kind: Takes<DeepseekRequest, AnthropicOut<"deepseek">> = deep;
+  // @ts-expect-error so it does not stand where Anthropic's is asked for
+  const not: Takes<AnthropicRequest, AnthropicOut> = deep;
+  // With no name given, a type is Anthropic's.
+  const same: Takes<
+    AnthropicRequest<"anthropic">,
+    AnthropicOut<"anthropic">
+  > = anthropic(sdk);
+  return [parts, id, add, kind, not, same];
+};
 
 // ── Betas ───────────────────────────────────────────────────────────────────
 // The provider calls the SDK's beta namespace. A request names a beta in its
