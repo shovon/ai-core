@@ -47,10 +47,8 @@ The whole of it is in [the README of `@ai-patterns/parts`](packages/parts/README
 | --- | --- | --- |
 | [`@ai-patterns/parts`](packages/parts/README.md) | The values and functions: parts, messages, the one interface a provider fits, and the pieces of a tool loop. No dependencies. | [On npm](https://www.npmjs.com/package/@ai-patterns/parts) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
-| [`tree`](packages/tree/tree.ts) | A tree as plain data, so a conversation can fork. Used by the app. | No |
-| [`app`](packages/app) | A desktop chat app built on the packages, to find out what they are good for. | No |
 
-The two published packages are ES modules, with their types included.
+Both are ES modules, with their types included.
 
 ## Write your own provider
 
@@ -78,6 +76,13 @@ Inside the workspace the packages are read as source, so none of those needs a b
 A package in the workspace depends on them as `"*"`, and reads them as source by naming the `@ai-patterns/source` condition: `node -C @ai-patterns/source`, `customConditions` in a tsconfig, or `resolve.conditions` in Vite. Without the condition they are read from `dist/`.
 
 A pull request that changes a published package says so with a changeset: run `npx changeset` and commit the file it writes. [.changeset/README.md](.changeset/README.md) says how big a change to call it.
+
+## The demo
+
+[`demo/`](demo) is not part of the library, and nothing in it is published. It holds two packages of the workspace:
+
+- [`app`](demo/app), a desktop chat app built on the library, to find out what the library is good for.
+- [`tree`](demo/tree/tree.ts), a tree as plain data, so that a conversation in the app can fork.
 
 `npm start` opens the app. It needs Anthropic credentials, such as `ANTHROPIC_API_KEY` in the environment.
 

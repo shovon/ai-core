@@ -2,7 +2,8 @@
   "name": "ai-agent-library-workspace",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "demo/*"
   ],
   "scripts": {
     "start": "npm start --workspace ai-agent-library-app",

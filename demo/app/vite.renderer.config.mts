@@ -8,7 +8,7 @@ export default defineConfig({
   // Forge's renderer config preserves symlinks, so a workspace package is
   // served from its `node_modules` link, which the watcher skips, and an edit
   // to it never reaches the window. Following the link serves it from
-  // `packages/`, where it is watched.
+  // its own folder, where it is watched.
   //
   // The library's packages are read as source, not as their builds, so an
   // edit to one needs no build to reach the app: see `exports` in their
