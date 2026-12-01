@@ -232,7 +232,7 @@ if (final?.from !== "model" || final.end !== "stop") throw new Error("the run di
 console.log(final.content.filter(isText).map((part) => part.text).join(""));
 ```
 
-- `pendingToolCalls` returns the tool calls of a final, finished model turn that have no result yet. When it returns none, the loop is over.
+- `pendingToolCalls` returns the tool calls the history is waiting on: those of the model's last turn, when that turn ended with `stop`, that have no result yet. When it returns none, the loop is over. [What a history is waiting on](https://shovon.github.io/ai-patterns/a-closer-look/pending-tool-calls) goes through it case by case.
 - `toolResult` makes the result of a call from a string, or from text and file parts in order. `toolFailure` makes an error result from whatever was thrown, in the thrower's own words.
 - Here a missing tool, bad input and a thrown error all become an error result the model reads, so the loop keeps going. A schema the library cannot enforce stops it. Both are `answer`'s choice, and so yours.
 - A paused turn is unfinished and asks for nothing: it goes back as it is.

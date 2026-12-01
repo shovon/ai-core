@@ -75,7 +75,7 @@ Inside the workspace the packages are read as source, so none of those needs a b
 
 A package in the workspace depends on them as `"*"`, and reads them as source by naming the `@ai-patterns/source` condition: `node -C @ai-patterns/source`, `customConditions` in a tsconfig, or `resolve.conditions` in Vite. Without the condition they are read from `dist/`.
 
-The documentation site is made by [`site/`](site), which is not part of the workspace: it has a lockfile of its own, so run `npm install` there too. Its pages are cut from the READMEs each time it is built, so what a page says is changed in the README it came from. In `site/`, `npm run dev` shows the site as you write, and `npm run build` makes it.
+The documentation site is made by [`site/`](site), which is not part of the workspace: it has a lockfile of its own, so run `npm install` there too. Most of its pages are cut from the READMEs each time it is built, so what such a page says is changed in the README it came from. A page written for the site alone is in `site/written/`, beside a test file that holds the examples it shows. In `site/`, `npm run dev` shows the site as you write, and `npm run build` makes it.
 
 A pull request that changes a published package says so with a changeset: run `npx changeset` and commit the file it writes. [.changeset/README.md](.changeset/README.md) says how big a change to call it.
 

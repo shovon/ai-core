@@ -1,6 +1,8 @@
 {
   // Checks the site's own code; VitePress builds the site.
   "compilerOptions": {
+    // The library is read as source, as the tests read it.
+    "customConditions": ["@ai-patterns/source"],
     "target": "esnext",
     "module": "nodenext",
     "types": ["node"],
@@ -11,5 +13,5 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["*.ts", ".vitepress/*.ts"]
+  "include": ["*.ts", ".vitepress/*.ts", "written/**/*.ts"]
 }
