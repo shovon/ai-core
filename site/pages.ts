@@ -119,10 +119,22 @@ const leadsTo = (target: string, from: string, sources: readonly Source[], cuts:
   throw new Error(`${from} links to ${target}, and ${file} has no heading by that name.`);
 };
 
-/** A page written for the site, from the Markdown file that holds it. Its title is its first heading. */
-export const written = (file: string, text: string): Page => {
+/**
+ * A page written for the site, from the Markdown file that holds it. Its title
+ * is its first heading. Its `order` is the number its opening lines give it,
+ * as `order: 2` between two lines of `---`, and pages are listed lowest first.
+ * A page that gives none comes after those that do.
+ */
+export const written = (file: string, text: string): Page & { order: number } => {
   const path = file.replace(/\.md$/, "");
-  return { path, title: (headings(text)[0]?.text ?? path).replaceAll("`", ""), text };
+  const opening = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";
+  const order = /^order: (\d+)$/m.exec(opening)?.[1];
+  return {
+    path,
+    title: (headings(text)[0]?.text ?? path).replaceAll("`", ""),
+    text,
+    order: order === undefined ? Infinity : Number(order),
+  };
 };
 
 /** The pages made from the three READMEs. */

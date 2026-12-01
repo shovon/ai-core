@@ -36,7 +36,8 @@ const make = () => {
 
   const closer = [...asWritten]
     .filter(([file]) => file.startsWith("a-closer-look/") && file.endsWith(".md"))
-    .map(([file, text]) => written(file, text));
+    .map(([file, text]) => written(file, text))
+    .sort((a, b) => a.order - b.order || a.title.localeCompare(b.title));
   return { ...cut, closer };
 };
 
@@ -52,7 +53,20 @@ export default defineConfig({
   srcDir: "pages",
   // A heading gets the name GitHub gives it, so a link written in a README
   // finds the same heading here.
-  markdown: { anchor: { slugify: slug } },
+  markdown: {
+    anchor: { slugify: slug },
+    // A ```mermaid block is left as its code, for `theme/index.ts` to draw in
+    // the reader's browser.
+    config(md) {
+      const fence = md.renderer.rules.fence!;
+      md.renderer.rules.fence = (tokens, at, ...rest) => {
+        const token = tokens[at]!;
+        return token.info.trim() === "mermaid"
+          ? `<pre class="mermaid" v-pre>${md.utils.escapeHtml(token.content)}</pre>\n`
+          : fence(tokens, at, ...rest);
+      };
+    },
+  },
   themeConfig: {
     search: { provider: "local" },
     outline: [2, 3],
