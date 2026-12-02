@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { address, site, written, type Source } from "./pages.ts";
+import { address, site, written, writtenIn, type Source } from "./pages.ts";
 
 const start: Source = {
   file: "README.md",
@@ -117,4 +117,21 @@ test("a page written for the site is taken as it is, and named by its first head
     title: "What a history is waiting on",
     text,
   });
+});
+
+test("the pages of one folder are those named first, in that order, then the rest by path", () => {
+  const files = new Map([
+    ["patterns/tracing.md", "# Tracing"],
+    ["patterns/an-agent.md", "# An agent"],
+    ["patterns/a-router.md", "# A router"],
+    ["patterns/index.md", "# Patterns"],
+    ["patterns/an-agent.test.ts", "// not a page"],
+    ["a-closer-look/waiting.md", "# Waiting"],
+  ]);
+  assert.deepEqual(
+    writtenIn("patterns", files, ["index", "an-agent"]).map((page) => page.path),
+    ["patterns/index", "patterns/an-agent", "patterns/a-router", "patterns/tracing"],
+  );
+  assert.deepEqual(writtenIn("a-closer-look", files).map((page) => page.title), ["Waiting"]);
+  assert.deepEqual(writtenIn("nowhere", files), []);
 });

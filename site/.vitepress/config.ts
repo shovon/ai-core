@@ -1,7 +1,7 @@
 // The site's entry point. The three READMEs are read here, cut into pages, and
 // written to `pages/`, which is what VitePress builds. What is in `written/`
 // goes there too, as it is: the pages written for the site alone, and the
-// files they show. `pages/` is made anew each time and is not checked in: to
+// files they show. A folder of `written/` is a group in the sidebar. `pages/` is made anew each time and is not checked in: to
 // change what a page says, change the README it was cut from, or its file in
 // `written/`.
 
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { defineConfig } from "vitepress";
 import { held, hold } from "../folder.ts";
 import { slug } from "../markdown.ts";
-import { address, site, written, type Page, type Source } from "../pages.ts";
+import { address, site, writtenIn, type Page, type Source } from "../pages.ts";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const pages = fileURLToPath(new URL("../pages", import.meta.url));
@@ -22,6 +22,9 @@ const readmes = {
   guide: "packages/parts/README.md",
   anthropic: "packages/anthropic-provider/README.md",
 };
+
+/** The pages of `written/patterns`, in the order the sidebar lists them. A page not named here comes after these. */
+const patternsInOrder = ["index", "an-agent", "sub-agents", "a-pipeline", "a-router", "a-fallback", "tracing"];
 
 const read = (file: string): Source => ({ file, text: readFileSync(join(repo, file), "utf8") });
 
@@ -34,10 +37,11 @@ const make = () => {
     if (fromReadmes.has(file)) throw new Error(`written/${file} is where a page cut from a README goes.`);
   hold(pages, new Map([...fromReadmes, ...asWritten]));
 
-  const closer = [...asWritten]
-    .filter(([file]) => file.startsWith("a-closer-look/") && file.endsWith(".md"))
-    .map(([file, text]) => written(file, text));
-  return { ...cut, closer };
+  const closer = writtenIn("a-closer-look", asWritten);
+  // The page that says what the patterns are, then each in the order it is best read.
+  const [patterns, ...each] = writtenIn("patterns", asWritten, patternsInOrder);
+  if (patterns?.path !== "patterns/index") throw new Error("written/patterns has no index.md.");
+  return { ...cut, closer, patterns, each };
 };
 
 const made = make();
@@ -59,12 +63,14 @@ export default defineConfig({
     nav: [
       { text: "Guide", link: address(made.guide[0]!) },
       { text: "Anthropic", link: address(made.anthropic[0]!) },
+      { text: "Patterns", link: address(made.patterns) },
       { text: "Write a provider", link: "/guide/write-a-provider" },
     ],
     sidebar: [
       { text: "Start", link: address(made.start) },
       { text: "Guide", items: made.guide.map(entry) },
       { text: "Anthropic", items: made.anthropic.map(entry) },
+      { text: "Patterns", link: address(made.patterns), items: made.each.map(entry) },
       { text: "A closer look", items: made.closer.map(entry) },
     ],
     socialLinks: [{ icon: "github", link: "https://github.com/shovon/ai-patterns" }],

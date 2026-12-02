@@ -125,6 +125,27 @@ export const written = (file: string, text: string): Page => {
   return { path, title: (headings(text)[0]?.text ?? path).replaceAll("`", ""), text };
 };
 
+/**
+ * The pages written for the site that are in one folder of `written/`, out
+ * of every file there. Those named in `first` lead, in that order, and the
+ * rest follow by path. A page is named by its file, without the folder and
+ * the ending.
+ */
+export const writtenIn = (
+  folder: string,
+  files: ReadonlyMap<string, string>,
+  first: readonly string[] = [],
+): Page[] => {
+  const place = (page: Page): number => {
+    const at = first.indexOf(page.path.slice(folder.length + 1));
+    return at < 0 ? first.length : at;
+  };
+  return [...files]
+    .filter(([file]) => file.startsWith(`${folder}/`) && file.endsWith(".md"))
+    .map(([file, text]) => written(file, text))
+    .sort((a, b) => place(a) - place(b) || a.path.localeCompare(b.path));
+};
+
 /** The pages made from the three READMEs. */
 export const site = (readmes: { start: Source; guide: Source; anthropic: Source }): Site => {
   const sources = Object.values(readmes);
