@@ -57,15 +57,8 @@ const leading = (model: Model, researcher: Model): Model => {
 };
 // #endregion lead
 
-// What each researcher was sent, to check below what it could see.
-const sent: (readonly AnyMessage[])[] = [];
-const watched: Model = (request) => {
-  sent.push(request.messages);
-  return researcherModel(request);
-};
-
 // #region ask
-const lead = leading(leadModel, researching(watched));
+const lead = leading(leadModel, researching(researcherModel));
 
 let history: readonly AnyMessage[] = [
   user("What are the capitals of Peru and France?"),
@@ -86,6 +79,12 @@ assert.equal(
 // #endregion ask
 
 // Each researcher saw its own task first, and never the lead's question.
+const sent: (readonly AnyMessage[])[] = [];
+const watched: Model = (request) => {
+  sent.push(request.messages);
+  return researcherModel(request);
+};
+await text(leading(leadModel, researching(watched))({ messages: history.slice(0, 1) }));
 // Two researchers, and two requests from each: a call, then an answer.
 assert.equal(sent.length, 4);
 for (const messages of sent)
