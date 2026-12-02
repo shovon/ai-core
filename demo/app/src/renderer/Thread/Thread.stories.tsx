@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { user, type PortableMessage } from '@ai-patterns/parts';
+import { user, type PortableMessage } from '@ai-patterns/conversation';
 import type { ModelPart } from '../../shared/threads.ts';
 import Thread, { type Row } from './Thread.tsx';
 

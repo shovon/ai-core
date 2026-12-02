@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/parts": patch
+"@ai-patterns/conversation": patch
 "@ai-patterns/anthropic-provider": patch
 ---
 

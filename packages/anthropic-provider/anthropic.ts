@@ -23,7 +23,7 @@ import {
   type ToolSpec,
   type Usage,
   type UserMessage,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 
 // The provider calls the SDK's beta namespace, and every SDK type here is that
 // namespace's own. A request that names no beta is answered as it is on the

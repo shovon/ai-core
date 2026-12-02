@@ -13,7 +13,7 @@ import {
   user,
   type AnyMessage,
   type ToolSpec,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 import { looping } from "./looping.ts";
 import { researcherWith } from "./researcher.ts";
 import {

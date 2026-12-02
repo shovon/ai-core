@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/parts": patch
+"@ai-patterns/conversation": patch
 ---
 
 `Runs` is new: the type of a table that holds what each tool does, checked against the tools themselves.

@@ -8,12 +8,12 @@ Plain values and functions for talking to a model, in TypeScript. This is an idi
 - An agent is a `for` loop you write.
 
 ```sh
-npm install @ai-patterns/parts @ai-patterns/anthropic-provider @anthropic-ai/sdk
+npm install @ai-patterns/conversation @ai-patterns/anthropic-provider @anthropic-ai/sdk
 ```
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { collect, pendingToolCalls, toolResult, user, type ToolSpec } from "@ai-patterns/parts";
+import { collect, pendingToolCalls, toolResult, user, type ToolSpec } from "@ai-patterns/conversation";
 import { anthropic, type AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 // A provider is a function. This one is Anthropic's.
@@ -39,26 +39,26 @@ for (;;) {
 }
 ```
 
-The whole of it is in [the README of `@ai-patterns/parts`](packages/parts/README.md): streaming, the full loop, structured output, files, sources and caching. [The documentation site](https://shovon.github.io/ai-patterns/) says the same, a page to a subject.
+The whole of it is in [the README of `@ai-patterns/conversation`](packages/conversation/README.md): streaming, the full loop, structured output, files, sources and caching. [The documentation site](https://shovon.github.io/ai-patterns/) says the same, a page to a subject.
 
 ## Packages
 
 | Package | What it is | Published |
 | --- | --- | --- |
-| [`@ai-patterns/parts`](packages/parts/README.md) | The values and functions: parts, messages, the one interface a provider fits, and the pieces of a tool loop. No dependencies. | [On npm](https://www.npmjs.com/package/@ai-patterns/parts) |
+| [`@ai-patterns/conversation`](packages/conversation/README.md) | The values and functions: parts, messages, the one interface a provider fits, and the pieces of a tool loop. No dependencies. | [On npm](https://www.npmjs.com/package/@ai-patterns/conversation) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
 
 Both are ES modules, with their types included.
 
 ## Write your own provider
 
-A provider is one function, and the one for Anthropic uses nothing that yours could not: from the library, it imports only what `@ai-patterns/parts` exports. A provider for another vendor is a package of your own, under any name, with no need to be added here.
+A provider is one function, and the one for Anthropic uses nothing that yours could not: from the library, it imports only what `@ai-patterns/conversation` exports. A provider for another vendor is a package of your own, under any name, with no need to be added here.
 
-[Write a provider](packages/parts/README.md#write-a-provider) says what one has to do. The first example there is a whole provider in four lines, which is all a test needs.
+[Write a provider](packages/conversation/README.md#write-a-provider) says what one has to do. The first example there is a whole provider in four lines, which is all a test needs.
 
 ## What is left out
 
-There is no agent loop, nothing that runs a tool, and no retrieval, persistence or scheduling. Those are your code. [What is not here](packages/parts/README.md#what-is-not-here) has the full list.
+There is no agent loop, nothing that runs a tool, and no retrieval, persistence or scheduling. Those are your code. [What is not here](packages/conversation/README.md#what-is-not-here) has the full list.
 
 ## Working on it
 

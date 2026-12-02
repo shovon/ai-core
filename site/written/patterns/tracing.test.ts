@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 // #region traced
-import { isEnd, isToolCall, text, user } from "@ai-patterns/parts";
+import { isEnd, isToolCall, text, user } from "@ai-patterns/conversation";
 import { researcherWith } from "./researcher.ts";
 import { researcherModel, type Model } from "./stand-ins.ts";
 

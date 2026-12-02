@@ -10,7 +10,7 @@ import {
   type End,
   type Part,
   type Reply,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 import { says, standIn, type Model } from "./stand-ins.ts";
 
 /** `first`, or `second` when `first` fails before it has said anything. */

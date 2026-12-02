@@ -1,6 +1,6 @@
 {
   // Builds what is published: `dist/anthropic.js` and `dist/anthropic.d.ts`.
-  // The tests are left out. `@ai-patterns/parts` is still read as
+  // The tests are left out. `@ai-patterns/conversation` is still read as
   // source, as in `tsconfig.json`, so this build does not need that package's
   // to have run; only this package's file is written.
   "extends": "./tsconfig.json",

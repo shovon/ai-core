@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/parts": minor
+"@ai-patterns/conversation": minor
 ---
 
 `pendingToolCalls` now leaves out a call that already has its result. Before, it looked only at the last message, so a history that ended on a tool message was waiting on nothing, even when that message answered only some of the turn's calls.

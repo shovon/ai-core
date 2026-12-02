@@ -25,7 +25,7 @@
   - `settings` holds what is addressed to a provider, as it already did on a request.
   - `details` holds what a provider said.
   
-  Every part, every message, a tool, a shape and the `end` chunk may carry both, so a provider needs nothing added to `@ai-patterns/parts` to use either on any of them. `ByProvider` is new in `@ai-patterns/parts`: the type of both fields.
+  Every part, every message, a tool, a shape and the `end` chunk may carry both, so a provider needs nothing added to `@ai-patterns/conversation` to use either on any of them. `ByProvider` is new in `@ai-patterns/conversation`: the type of both fields.
   
   Pieces of text, reasoning and tool input now join what they carry in the two fields as well as their text: the entries of both pieces, and for one provider the later piece's.
   
@@ -40,4 +40,4 @@
 ### Patch Changes
 
 - Updated dependencies [40ab209]
-  - @ai-patterns/parts@0.2.0
+  - @ai-patterns/conversation@0.2.0

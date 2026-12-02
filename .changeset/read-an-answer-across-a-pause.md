@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/parts": patch
+"@ai-patterns/conversation": patch
 ---
 
 The README's loop now reads its answer from every turn the answer was written in. No code has changed.

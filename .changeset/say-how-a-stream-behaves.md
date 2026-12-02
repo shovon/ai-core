@@ -1,5 +1,5 @@
 ---
-"@ai-patterns/parts": patch
+"@ai-patterns/conversation": patch
 ---
 
 The README now says how a stream behaves, and what a failed one leaves behind. No code has changed.

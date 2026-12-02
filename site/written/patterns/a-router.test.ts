@@ -8,7 +8,7 @@ import {
   user,
   type AnyMessage,
   type Request,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 import { lastAsked, says, standIn, type Model } from "./stand-ins.ts";
 
 type Pick = (request: Request<AnyMessage>) => Model | Promise<Model>;

@@ -1,9 +1,9 @@
 # @ai-patterns/anthropic-provider
 
-Anthropic's API as a provider for [`@ai-patterns/parts`](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md). Anthropic's SDK is yours to install, and the provider is made with a client from it: Anthropic's own, or one for [Bedrock, Vertex AI or Foundry](#claude-on-bedrock-vertex-ai-or-foundry). Another vendor's API that works like Anthropic's gets [a provider under its own name](#another-vendors-api-that-works-like-anthropics).
+Anthropic's API as a provider for [`@ai-patterns/conversation`](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md). Anthropic's SDK is yours to install, and the provider is made with a client from it: Anthropic's own, or one for [Bedrock, Vertex AI or Foundry](#claude-on-bedrock-vertex-ai-or-foundry). Another vendor's API that works like Anthropic's gets [a provider under its own name](#another-vendors-api-that-works-like-anthropics).
 
 ```sh
-npm install @ai-patterns/parts @ai-patterns/anthropic-provider @anthropic-ai/sdk
+npm install @ai-patterns/conversation @ai-patterns/anthropic-provider @anthropic-ai/sdk
 ```
 
 ```ts
@@ -13,7 +13,7 @@ import { anthropic } from "@ai-patterns/anthropic-provider";
 const claude = anthropic(new Anthropic());
 ```
 
-How to use it is in the library's README, for now: [settings](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#settings), [files](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#files), [sources](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#sources), [caching](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#caching-with-anthropic), [tool settings](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#tool-settings-for-anthropic) and [Anthropic's own tools](https://github.com/shovon/ai-core/blob/main/packages/parts/README.md#anthropics-own-tools). What follows is said only here.
+How to use it is in the library's README, for now: [settings](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#settings), [files](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#files), [sources](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#sources), [caching](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#caching-with-anthropic), [tool settings](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#tool-settings-for-anthropic) and [Anthropic's own tools](https://github.com/shovon/ai-core/blob/main/packages/conversation/README.md#anthropics-own-tools). What follows is said only here.
 
 ## Claude on Bedrock, Vertex AI or Foundry
 
@@ -47,7 +47,7 @@ Some vendors serve an API that takes and gives what Anthropic's does, for models
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user } from "@ai-patterns/parts";
+import { text, user } from "@ai-patterns/conversation";
 import { named } from "@ai-patterns/anthropic-provider";
 
 const { provider, params, read } = named("deepseek");
@@ -75,7 +75,7 @@ const answer = await text(
 One history can pass between the vendor's provider and Anthropic's, because each sends back only what is its own:
 
 ```ts
-import { collect, user } from "@ai-patterns/parts";
+import { collect, user } from "@ai-patterns/conversation";
 import { anthropic, type AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const claude = anthropic(new Anthropic());
@@ -108,7 +108,7 @@ The provider calls the SDK's beta namespace, `client.beta.messages.stream`. A re
 Here Anthropic calls the tools of an MCP server itself:
 
 ```ts
-import { collect, user } from "@ai-patterns/parts";
+import { collect, user } from "@ai-patterns/conversation";
 import type { AnthropicMessage, AnthropicSettings } from "@ai-patterns/anthropic-provider";
 
 const withDocs = {
@@ -183,7 +183,7 @@ All of the above was tried against Anthropic's API on 2026-11-20, but for two th
 A toolset is one entry among the settings' `tools` that stands for a family of tools you run. It has no name of its own, and it needs no beta.
 
 ```ts
-import { collect, file, pendingToolCalls, toolResult, user, type ToolCall, type ToolResult } from "@ai-patterns/parts";
+import { collect, file, pendingToolCalls, toolResult, user, type ToolCall, type ToolResult } from "@ai-patterns/conversation";
 import type { AnthropicMessage, AnthropicSettings } from "@ai-patterns/anthropic-provider";
 
 const withScreen = {
@@ -276,7 +276,7 @@ const parts = read(client.beta.messages.stream(params(request), { signal: reques
 The provider does not pass on everything Anthropic says. To reach the rest, make the call and keep hold of the SDK's stream:
 
 ```ts
-import { append, type Reply } from "@ai-patterns/parts";
+import { append, type Reply } from "@ai-patterns/conversation";
 import { params, read, type AnthropicOut } from "@ai-patterns/anthropic-provider";
 
 const stream = client.beta.messages.stream(params(request), { signal, timeout: 30_000 });
@@ -304,7 +304,7 @@ A timeout, a header and retries are the SDK's own options for one request. They 
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user, type Takes } from "@ai-patterns/parts";
+import { text, user, type Takes } from "@ai-patterns/conversation";
 import { params, read, type AnthropicClient, type AnthropicOut, type AnthropicRequest } from "@ai-patterns/anthropic-provider";
 
 const withOptions = (client: AnthropicClient, options: Anthropic.RequestOptions): Takes<AnthropicRequest, AnthropicOut> =>
@@ -341,7 +341,7 @@ To say the options request by request, make a provider whose request carries the
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user, type Takes } from "@ai-patterns/parts";
+import { text, user, type Takes } from "@ai-patterns/conversation";
 import { params, read, type AnthropicClient, type AnthropicOut, type AnthropicRequest } from "@ai-patterns/anthropic-provider";
 
 // A request for Anthropic, with the SDK's options for it beside the rest.
@@ -377,7 +377,7 @@ The provider does not keep a response's headers. A provider of your own that doe
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { isEnd, type Takes } from "@ai-patterns/parts";
+import { isEnd, type Takes } from "@ai-patterns/conversation";
 import { params, read, type AnthropicClient, type AnthropicMessage, type AnthropicOut, type AnthropicRequest } from "@ai-patterns/anthropic-provider";
 
 // Which headers are kept is yours to say. Here: what Anthropic says of the rate limits.
@@ -405,7 +405,7 @@ const claude = keepingHeaders(new Anthropic());
 To read them from a turn, say that your history may hold them:
 
 ```ts
-import { collect, user } from "@ai-patterns/parts";
+import { collect, user } from "@ai-patterns/conversation";
 
 type KeepingHeaders = AnthropicMessage & { details?: { anthropic?: { headers?: Record<string, string> } } };
 

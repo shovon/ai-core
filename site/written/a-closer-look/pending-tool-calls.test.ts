@@ -13,7 +13,7 @@ import {
   type AnyMessage,
   type TextPart,
   type ToolCall,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 
 const weather = (id: string, city: string): ToolCall => ({
   type: "tool_call",

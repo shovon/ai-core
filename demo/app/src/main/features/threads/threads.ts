@@ -18,7 +18,7 @@ import {
   type ToolCall,
   type ToolResult,
   type ToolSpec,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 import { path, type Tree } from "@ai-agent-library/tree";
 import type {
   Item,

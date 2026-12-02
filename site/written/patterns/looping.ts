@@ -10,7 +10,7 @@ import {
   type Takes,
   type ToolCall,
   type ToolResult,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 
 /** The result of a call, or nothing when the call is not this agent's. */
 export type Answer = (

@@ -10,7 +10,7 @@ import type {
   Provider,
   TextPart,
   ToolCall,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 
 /** Any provider at all: a model, or anything made from one. */
 export type Model = Provider<AnyMessage, Part>;

@@ -19,7 +19,7 @@ const own = fileURLToPath(new URL("../written", import.meta.url));
 
 const readmes = {
   start: "README.md",
-  guide: "packages/parts/README.md",
+  guide: "packages/conversation/README.md",
   anthropic: "packages/anthropic-provider/README.md",
 };
 

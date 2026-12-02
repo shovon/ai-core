@@ -2,7 +2,7 @@
 "@ai-patterns/anthropic-provider": minor
 ---
 
-A source of Anthropic's own now goes back as a citation on all the text it supports, as `supported` in `@ai-patterns/parts` reads it. Before, it went on the one text block before it.
+A source of Anthropic's own now goes back as a citation on all the text it supports, as `supported` in `@ai-patterns/conversation` reads it. Before, it went on the one text block before it.
 
 - The citation goes on every block its passage covers, and the block the passage begins inside is cut there. Blocks are never joined, so a cache breakpoint stays at the end of the part it was put on.
 - Sources in a row each keep their own `span`. Before, only the first one's was read, and the rest went on its passage.

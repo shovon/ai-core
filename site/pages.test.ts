@@ -7,7 +7,7 @@ const start: Source = {
   text: [
     "# The library",
     "",
-    "Read [the guide](packages/parts/README.md), or [how it loops](packages/parts/README.md#the-loop).",
+    "Read [the guide](packages/conversation/README.md), or [how it loops](packages/conversation/README.md#the-loop).",
     "",
     "## Packages",
     "",
@@ -20,7 +20,7 @@ const start: Source = {
 };
 
 const guide: Source = {
-  file: "packages/parts/README.md",
+  file: "packages/conversation/README.md",
   text: [
     "# The guide",
     "",
@@ -46,7 +46,7 @@ const guide: Source = {
 
 const anthropic: Source = {
   file: "packages/anthropic-provider/README.md",
-  text: ["# Anthropic", "", "For [the guide](../parts/README.md).", "", "## Betas", "", "Text."].join("\n"),
+  text: ["# Anthropic", "", "For [the guide](../conversation/README.md).", "", "## Betas", "", "Text."].join("\n"),
 };
 
 const made = site({ start, guide, anthropic });
@@ -103,7 +103,7 @@ test("a link out of the repo is left as it is", () => {
 
 test("a link to a heading that is not there throws, and says which", () => {
   const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
-  assert.throws(() => site({ start, guide: broken, anthropic }), /packages\/parts\/README\.md links to #no-such-heading/);
+  assert.throws(() => site({ start, guide: broken, anthropic }), /packages\/conversation\/README\.md links to #no-such-heading/);
 });
 
 test("a link to the site by its full address leads to the same page from within", () => {

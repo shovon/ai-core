@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 // #region pipeline
-import { text, user } from "@ai-patterns/parts";
+import { text, user } from "@ai-patterns/conversation";
 import { lastAsked, says, standIn, type Model } from "./stand-ins.ts";
 
 /** Two providers as one: the second is asked what the first answers. */

@@ -25,7 +25,7 @@ test("a heading gets the name GitHub gives it", () => {
   assert.equal(slug("The loop"), "the-loop");
   assert.equal(slug("Another vendor's API that works like Anthropic's"), "another-vendors-api-that-works-like-anthropics");
   assert.equal(slug("Claude on Bedrock, Vertex AI or Foundry"), "claude-on-bedrock-vertex-ai-or-foundry");
-  assert.equal(slug("@ai-patterns/parts"), "ai-patternsparts");
+  assert.equal(slug("@ai-patterns/conversation"), "ai-patternsconversation");
 });
 
 test("headings are read in order, and not from a code block", () => {

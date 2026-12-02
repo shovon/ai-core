@@ -8,7 +8,7 @@ import {
   toolFailure,
   toolResult,
   type ToolSpec,
-} from "@ai-patterns/parts";
+} from "@ai-patterns/conversation";
 import { looping, type Answer } from "./looping.ts";
 import type { Model } from "./stand-ins.ts";
 
