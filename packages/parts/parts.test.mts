@@ -1603,6 +1603,27 @@ test("a paused turn goes back as it is, so the model can finish it", async () =>
   );
 });
 
+test("the README's ending reads an answer that was written across a pause", async () => {
+  const paused: End = { type: "end", reason: "pause" };
+  const provider = scripted<TextPart | ToolCall>(
+    [call("1", "get_weather", { city: "Toronto" }), stop],
+    [say("It is "), paused],
+    [say("18C "), paused],
+    [say("in Toronto."), stop],
+  );
+  const messages: AnyMessage[] = [user("Hello."), { from: "model", content: [say("Hi.")], end: "stop" }, user("How warm is it?")];
+  await loop(provider, messages, [weather]);
+  // The ending of the README's loop, as it is written there.
+  const final = messages.at(-1);
+  if (final?.from !== "model" || final.end !== "stop") throw new Error("the run did not end on an answer");
+  const answered = messages.slice(messages.findLastIndex((message) => message.from !== "model") + 1);
+  const said = answered.flatMap((turn) => (turn.from === "model" ? turn.content.filter(isText) : [])).map((part) => part.text).join("");
+  // Neither the turn before the tools ran nor the earlier answer is part of it.
+  assert.equal(said, "It is 18C in Toronto.");
+  // It is what `text` makes of the same turns.
+  assert.equal(await text(played(say("It is "), paused, say("18C "), paused, say("in Toronto."), stop)), said);
+});
+
 test("a step written against text alone accepts any richer provider", async () => {
   const summarise =
     (provider: Provider<UserMessage<TextPart>, Part>) => (doc: string) =>

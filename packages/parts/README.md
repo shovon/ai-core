@@ -229,7 +229,10 @@ for (;;) {
 
 const final = messages.at(-1);
 if (final?.from !== "model" || final.end !== "stop") throw new Error("the run did not end on an answer");
-console.log(final.content.filter(isText).map((part) => part.text).join(""));
+// The answer is every turn of the model's since the last message that was not its own:
+// its last turn, and any paused turns that one carried on from.
+const answered = messages.slice(messages.findLastIndex((message) => message.from !== "model") + 1);
+console.log(answered.flatMap((turn) => (turn.from === "model" ? turn.content.filter(isText) : [])).map((part) => part.text).join(""));
 ```
 
 - `pendingToolCalls` returns the tool calls the history is waiting on: those of the model's last turn, when that turn ended with `stop`, that have no result yet. When it returns none, the loop is over. [What a history is waiting on](https://shovon.github.io/ai-patterns/a-closer-look/pending-tool-calls) goes through it case by case.
@@ -237,6 +240,7 @@ console.log(final.content.filter(isText).map((part) => part.text).join(""));
 - Here a missing tool, bad input and a thrown error all become an error result the model reads, so the loop keeps going. A schema the library cannot enforce stops it. Both are `answer`'s choice, and so yours.
 - A paused turn is unfinished and asks for nothing: it goes back as it is.
 - The loop also ends on a turn that was cut off or refused. Only `end === "stop"` means there is an answer, so check it after the loop.
+- An answer may be written across a pause. The paused turn and the turns that carry on from it are one answer, so its text is read from all of them, in order. `text` reads a stream the same way.
 
 ## How a turn ends
 
