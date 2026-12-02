@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 // #region traced
 import { isEnd, isToolCall, text, user } from "@ai-patterns/parts";
-import { researching } from "./researcher.ts";
+import { researcherWith } from "./researcher.ts";
 import { researcherModel, type Model } from "./stand-ins.ts";
 
 /** `model`, with a line handed to `see` for what goes in and out. */
@@ -33,7 +33,7 @@ const see = (line: string) => void lines.push(line);
 // Around the model inside the agent, and around the agent itself.
 const researcher = traced(
   "researcher",
-  researching(traced("its model", researcherModel, see)),
+  researcherWith(traced("its model", researcherModel, see)),
   see,
 );
 
@@ -55,8 +55,8 @@ assert.deepEqual(lines, [
 
 // What comes out is what went in: tracing changes nothing that is read.
 assert.equal(
-  await text(traced("x", researching(researcherModel), () => {})(question)),
-  await text(researching(researcherModel)(question)),
+  await text(traced("x", researcherWith(researcherModel), () => {})(question)),
+  await text(researcherWith(researcherModel)(question)),
 );
 
 // A failure is seen, and still reaches whoever asked.

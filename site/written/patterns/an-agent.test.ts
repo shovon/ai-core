@@ -13,7 +13,7 @@ import {
   type AnyMessage,
 } from "@ai-patterns/parts";
 import { looping } from "./looping.ts";
-import { researching } from "./researcher.ts";
+import { researcherWith } from "./researcher.ts";
 import {
   calls,
   researcherModel,
@@ -22,7 +22,7 @@ import {
   textIn,
 } from "./stand-ins.ts";
 
-const researcher = researching(researcherModel);
+const researcher = researcherWith(researcherModel);
 
 const said = await text(
   researcher({ messages: [user("What is the capital of Peru?")] }),
@@ -66,7 +66,7 @@ const unsure = scripted(
   [calls("1", "ask_person", { question: "Which country?" })],
   [says("Then it is Lima.")],
 );
-const careful = researching(unsure);
+const careful = researcherWith(unsure);
 
 let talk: readonly AnyMessage[] = [user("What is the capital?")];
 for await (const chunk of careful({ messages: talk })) {

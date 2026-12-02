@@ -15,7 +15,7 @@ import {
   type ToolSpec,
 } from "@ai-patterns/parts";
 import { looping } from "./looping.ts";
-import { researching } from "./researcher.ts";
+import { researcherWith } from "./researcher.ts";
 import {
   leadModel,
   researcherModel,
@@ -34,7 +34,7 @@ const researchTool = {
 } as const satisfies ToolSpec;
 
 /** A lead, for any model. `researcher` is any provider at all. */
-const leading = (model: Model, researcher: Model): Model => {
+const leadWith = (model: Model, researcher: Model): Model => {
   const loop = looping(model, async (call, signal) => {
     if (call.name !== researchTool.name) return undefined;
     try {
@@ -58,7 +58,7 @@ const leading = (model: Model, researcher: Model): Model => {
 // #endregion lead
 
 // #region ask
-const lead = leading(leadModel, researching(researcherModel));
+const lead = leadWith(leadModel, researcherWith(researcherModel));
 
 let history: readonly AnyMessage[] = [
   user("What are the capitals of Peru and France?"),
@@ -84,7 +84,7 @@ const watched: Model = (request) => {
   sent.push(request.messages);
   return researcherModel(request);
 };
-await text(leading(leadModel, researching(watched))({ messages: history.slice(0, 1) }));
+await text(leadWith(leadModel, researcherWith(watched))({ messages: history.slice(0, 1) }));
 // Two researchers, and two requests from each: a call, then an answer.
 assert.equal(sent.length, 4);
 for (const messages of sent)
@@ -95,6 +95,6 @@ const broken: Model = () => {
   throw new Error("the researcher is away");
 };
 assert.equal(
-  await text(leading(leadModel, broken)({ messages: history.slice(0, 1) })),
+  await text(leadWith(leadModel, broken)({ messages: history.slice(0, 1) })),
   "the researcher is away the researcher is away",
 );

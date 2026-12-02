@@ -46,7 +46,7 @@ const answer: Answer = (call, signal) => {
 
 // #region researcher
 /** A researcher, for any model: the loop, with its own filled in. */
-export const researching = (model: Model): Model => {
+export const researcherWith = (model: Model): Model => {
   const loop = looping(model, answer);
   return (request) =>
     loop({
