@@ -12,11 +12,12 @@
     // What is published runs wherever ES2022 does: the source needs nothing
     // newer, and the build fails if that stops being so.
     "target": "es2022",
-    // A relative `.ts` import can be rewritten to `.js` in the JavaScript,
-    // but the declarations keep it as written, and would then name a file
-    // that is not published. So one is refused here, for as long as the
-    // package is one file.
-    "allowImportingTsExtensions": false
+    // A file may name another by its `.ts`, as `@ai-patterns/conversation`
+    // does in the source read here. In the JavaScript that is rewritten to
+    // `.js`. The declarations keep it as written, and TypeScript reads a
+    // `.ts` named there as the `.d.ts` beside it, so what is published
+    // resolves.
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["anthropic.ts"]
 }

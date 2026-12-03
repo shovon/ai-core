@@ -1,6 +1,6 @@
 {
-  // Builds what is published: `dist/conversation.js` and `dist/conversation.d.ts`. The tests
-  // are left out.
+  // Builds what is published: `dist/conversation.js`, the files it imports,
+  // and their declarations. The tests are left out.
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": false,
@@ -10,11 +10,11 @@
     // What is published runs wherever ES2022 does: the source needs nothing
     // newer, and the build fails if that stops being so.
     "target": "es2022",
-    // A relative `.ts` import can be rewritten to `.js` in the JavaScript,
-    // but the declarations keep it as written, and would then name a file
-    // that is not published. So one is refused here, for as long as the
-    // package is one file.
-    "allowImportingTsExtensions": false
+    // The package is more than one file, and a file names another by its
+    // `.ts`, as the tests do. In the JavaScript that is rewritten to `.js`.
+    // The declarations keep it as written, and TypeScript reads a `.ts`
+    // named there as the `.d.ts` beside it, so what is published resolves.
+    "rewriteRelativeImportExtensions": true
   },
   "include": ["conversation.ts"]
 }
