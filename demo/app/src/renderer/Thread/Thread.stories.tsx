@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { user, type PortableMessage } from '@ai-patterns/conversation';
+import { textPart, user, type PortableMessage } from '@ai-patterns/conversation';
 import type { ModelPart } from '../../shared/threads.ts';
 import Thread, { type Row } from './Thread.tsx';
 
@@ -7,7 +7,7 @@ import Thread, { type Row } from './Thread.tsx';
 const said = (id: string | undefined, text: string, versions = id === undefined ? undefined : [id]): Row => ({
   id,
   versions,
-  message: user(text),
+  message: user(textPart(text)),
 });
 const answered = (id: string | undefined, text: string, end?: 'stop' | 'length' | 'refusal'): Row => {
   const message: PortableMessage = { from: 'model', content: [{ type: 'text', text }], end };

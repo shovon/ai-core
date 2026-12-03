@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import {
   collect,
   text,
+  textPart,
   user,
   type End,
   type Part,
   type Reply,
 } from "@ai-patterns/conversation";
-import { says, standIn, type Model } from "./stand-ins.ts";
+import { standIn, type Model } from "./stand-ins.ts";
 
 /** `first`, or `second` when `first` fails before it has said anything. */
 const fallback =
@@ -36,9 +37,9 @@ const fallback =
 const down: Model = async function* () {
   throw new Error("overloaded");
 };
-const steady = standIn(() => [says("It is Lima.")]);
+const steady = standIn(() => [textPart("It is Lima.")]);
 
-const question = { messages: [user("What is the capital of Peru?")] };
+const question = { messages: [user(textPart("What is the capital of Peru?"))] };
 
 assert.equal(await text(fallback(down, steady)(question)), "It is Lima.");
 
@@ -79,7 +80,7 @@ const unlessRefused =
 
 // #region declined
 const declines: Model = async function* () {
-  yield says("I cannot");
+  yield textPart("I cannot");
   yield { type: "end", reason: "refusal" };
 };
 const careful = unlessRefused(declines, steady);
@@ -94,7 +95,7 @@ assert.deepEqual(await collect(chunks(whole)), whole);
 
 // Once something has been said, a failure is the caller's to see.
 const halfway: Model = async function* () {
-  yield says("It is");
+  yield textPart("It is");
   throw new Error("the line dropped");
 };
 await assert.rejects(text(fallback(halfway, steady)(question)), /line dropped/);

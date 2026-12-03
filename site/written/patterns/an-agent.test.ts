@@ -8,6 +8,7 @@ import {
   append,
   pendingToolCalls,
   text,
+  textPart,
   toolResult,
   user,
   type AnyMessage,
@@ -17,7 +18,6 @@ import { researcherWith } from "./researcher.ts";
 import {
   calls,
   researcherModel,
-  says,
   scripted,
   textIn,
 } from "./stand-ins.ts";
@@ -25,7 +25,7 @@ import {
 const researcher = researcherWith(researcherModel);
 
 const said = await text(
-  researcher({ messages: [user("What is the capital of Peru?")] }),
+  researcher({ messages: [user(textPart("What is the capital of Peru?"))] }),
 );
 
 assert.equal(said, "It is Lima.");
@@ -33,7 +33,7 @@ assert.equal(said, "It is Lima.");
 
 // #region stream
 let history: readonly AnyMessage[] = [
-  user("What is the capital of Peru?"),
+  user(textPart("What is the capital of Peru?")),
 ];
 
 for await (const chunk of researcher({ messages: history })) {
@@ -49,7 +49,7 @@ assert.deepEqual(
 // #endregion stream
 
 // #region again
-history = [...history, user("And of France?")];
+history = [...history, user(textPart("And of France?"))];
 
 for await (const chunk of researcher({ messages: history })) {
   history = append(history, chunk);
@@ -64,11 +64,11 @@ assert.equal(textIn(history.at(-1)!.content), "It is Paris.");
 // This model asks the person something. The agent has no such tool.
 const unsure = scripted(
   [calls("1", "ask_person", { question: "Which country?" })],
-  [says("Then it is Lima.")],
+  [textPart("Then it is Lima.")],
 );
 const careful = researcherWith(unsure);
 
-let talk: readonly AnyMessage[] = [user("What is the capital?")];
+let talk: readonly AnyMessage[] = [user(textPart("What is the capital?"))];
 for await (const chunk of careful({ messages: talk })) {
   talk = append(talk, chunk);
 }
@@ -78,10 +78,10 @@ const [waiting] = pendingToolCalls(talk);
 assert.equal(waiting?.name, "ask_person");
 
 // Answer it, and ask again: the agent goes on from there.
-talk = append(talk, toolResult(waiting!, "Peru"));
+talk = append(talk, toolResult(waiting!, [textPart("Peru")]));
 assert.equal(await text(careful({ messages: talk })), "Then it is Lima.");
 // #endregion waiting
 
 // A loop with nothing to answer its calls is the model itself.
-const plain = looping(scripted([says("Hello.")]), () => undefined);
-assert.equal(await text(plain({ messages: [user("Hi.")] })), "Hello.");
+const plain = looping(scripted([textPart("Hello.")]), () => undefined);
+assert.equal(await text(plain({ messages: [user(textPart("Hi."))] })), "Hello.");

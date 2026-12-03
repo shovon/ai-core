@@ -8,10 +8,10 @@ import assert from "node:assert/strict";
 import {
   append,
   pendingToolCalls,
+  textPart,
   toolResult,
   user,
   type AnyMessage,
-  type TextPart,
   type ToolCall,
 } from "@ai-patterns/conversation";
 
@@ -25,7 +25,9 @@ const toronto = weather("1", "Toronto");
 const paris = weather("2", "Paris");
 const lima = weather("3", "Lima");
 
-const question = user("How warm is it in Toronto, Paris and Lima?");
+const question = user(
+  textPart("How warm is it in Toronto, Paris and Lima?"),
+);
 
 // The model's turn. It made three calls, and it ended with `stop`.
 const asked: AnyMessage = {
@@ -42,7 +44,7 @@ assert.deepEqual(pendingToolCalls(waiting), [toronto, paris, lima]);
 // #endregion waiting
 
 // #region some
-const some = append(waiting, toolResult(paris, "18°C"));
+const some = append(waiting, toolResult(paris, [textPart("18°C")]));
 
 assert.deepEqual(
   some.map((message) => message.from),
@@ -53,8 +55,8 @@ assert.deepEqual(pendingToolCalls(some), [toronto, lima]);
 
 // #region all
 const all = [
-  toolResult(toronto, "4°C"),
-  toolResult(lima, "22°C"),
+  toolResult(toronto, [textPart("4°C")]),
+  toolResult(lima, [textPart("22°C")]),
 ].reduce(append, some);
 
 // All three results are in one tool message. Nothing is waiting.
@@ -93,8 +95,13 @@ const next: AnyMessage = {
 };
 
 // The weather calls were never answered, and the talk moved on.
-const dropped = [question, asked, user("Never mind.")];
-const movedOn = [question, asked, user("What is 2 + 2?"), next];
+const dropped = [question, asked, user(textPart("Never mind."))];
+const movedOn = [
+  question,
+  asked,
+  user(textPart("What is 2 + 2?")),
+  next,
+];
 
 assert.deepEqual(pendingToolCalls(dropped), []);
 assert.deepEqual(pendingToolCalls(movedOn), [add]);
@@ -103,11 +110,11 @@ assert.deepEqual(pendingToolCalls(movedOn), [add]);
 // #region second-message
 const first: AnyMessage = {
   from: "tool",
-  content: [toolResult(paris, "18°C")],
+  content: [toolResult(paris, [textPart("18°C")])],
 };
 const second: AnyMessage = {
   from: "tool",
-  content: [toolResult(lima, "22°C")],
+  content: [toolResult(lima, [textPart("22°C")])],
 };
 
 // Toronto has no result, and still nothing is given.
@@ -134,15 +141,14 @@ assert.deepEqual(pendingToolCalls([question, mixed]), [toronto]);
 // #endregion not-yours
 
 // #region answer
-const says = (text: string): TextPart => ({ type: "text", text });
 const answer: AnyMessage = {
   from: "model",
-  content: [says("Toronto 4°C, Paris 18°C, Lima 22°C.")],
+  content: [textPart("Toronto 4°C, Paris 18°C, Lima 22°C.")],
   end: "stop",
 };
 const cutOff: AnyMessage = {
   from: "model",
-  content: [says("Toronto is")],
+  content: [textPart("Toronto is")],
   end: "length",
 };
 
@@ -162,7 +168,7 @@ assert.equal(answered([...all, cutOff]), false);
 
 // The rows of the page's last table that no example above shows.
 const empty: AnyMessage = { from: "tool", content: [] };
-const other: AnyMessage = { from: "tool", content: [toolResult(add, "4")] };
+const other: AnyMessage = { from: "tool", content: [toolResult(add, [textPart("4")])] };
 const theirs: AnyMessage = { from: "model", content: [searched], end: "stop" };
 
 assert.deepEqual(pendingToolCalls([]), []);

@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 // #region router
 import {
   text,
+  textPart,
   user,
   type AnyMessage,
   type Request,
 } from "@ai-patterns/conversation";
-import { lastAsked, says, standIn, type Model } from "./stand-ins.ts";
+import { lastAsked, standIn, type Model } from "./stand-ins.ts";
 
 type Pick = (request: Request<AnyMessage>) => Model | Promise<Model>;
 
@@ -21,16 +22,16 @@ const routed = (pick: Pick): Model =>
 // #endregion router
 
 // #region rule
-const quick = standIn(() => [says("A quick answer.")]);
-const thorough = standIn(() => [says("A thorough answer.")]);
+const quick = standIn(() => [textPart("A quick answer.")]);
+const thorough = standIn(() => [textPart("A thorough answer.")]);
 
 // By a rule of your own: here, how much there is to read.
 const bySize = routed((request) =>
   JSON.stringify(request.messages).length < 200 ? quick : thorough,
 );
 
-const short = { messages: [user("Hi.")] };
-const long = { messages: [user("Read this. ".repeat(40))] };
+const short = { messages: [user(textPart("Hi."))] };
+const long = { messages: [user(textPart("Read this. ".repeat(40)))] };
 
 assert.equal(await text(bySize(short)), "A quick answer.");
 assert.equal(await text(bySize(long)), "A thorough answer.");
@@ -39,11 +40,11 @@ assert.equal(await text(bySize(long)), "A thorough answer.");
 // #region model
 // By asking a model: this one says which kind of question it is.
 const sorter = standIn((asked) => [
-  says(/capital/.test(lastAsked(asked)) ? "geography" : "other"),
+  textPart(/capital/.test(lastAsked(asked)) ? "geography" : "other"),
 ]);
 const desks: Record<string, Model> = {
-  geography: standIn(() => [says("It is Lima.")]),
-  other: standIn(() => [says("I cannot help with that.")]),
+  geography: standIn(() => [textPart("It is Lima.")]),
+  other: standIn(() => [textPart("I cannot help with that.")]),
 };
 
 const byKind = routed(async ({ messages, signal }) => {
@@ -51,8 +52,8 @@ const byKind = routed(async ({ messages, signal }) => {
   return desks[kind] ?? desks.other!;
 });
 
-const peru = { messages: [user("What is the capital of Peru?")] };
-const joke = { messages: [user("Tell me a joke.")] };
+const peru = { messages: [user(textPart("What is the capital of Peru?"))] };
+const joke = { messages: [user(textPart("Tell me a joke."))] };
 
 assert.equal(await text(byKind(peru)), "It is Lima.");
 assert.equal(await text(byKind(joke)), "I cannot help with that.");

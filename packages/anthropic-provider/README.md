@@ -47,7 +47,7 @@ Some vendors serve an API that takes and gives what Anthropic's does, for models
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user } from "@ai-patterns/conversation";
+import { text, textPart, user } from "@ai-patterns/conversation";
 import { named } from "@ai-patterns/anthropic-provider";
 
 const { provider, params, read } = named("deepseek");
@@ -58,7 +58,7 @@ const deepseek = provider(
 
 const answer = await text(
   deepseek({
-    messages: [user("Write a haiku about rain.")],
+    messages: [user(textPart("Write a haiku about rain."))],
     settings: { deepseek: { model: "deepseek-v4-pro", max_tokens: 8000 } },
   }),
 );
@@ -75,15 +75,15 @@ const answer = await text(
 One history can pass between the vendor's provider and Anthropic's, because each sends back only what is its own:
 
 ```ts
-import { collect, user } from "@ai-patterns/conversation";
+import { collect, textPart, user } from "@ai-patterns/conversation";
 import { anthropic, type AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const claude = anthropic(new Anthropic());
 
 // A history either may add to: each one's hints and details, by name.
-const messages: AnthropicMessage<"anthropic" | "deepseek">[] = [user("Why is the sky blue?")];
+const messages: AnthropicMessage<"anthropic" | "deepseek">[] = [user(textPart("Why is the sky blue?"))];
 messages.push(...(await collect(deepseek({ messages, settings: { deepseek: { model: "deepseek-v4-pro", max_tokens: 8000 } } }))));
-messages.push(user("And at sunset?"));
+messages.push(user(textPart("And at sunset?")));
 messages.push(...(await collect(claude({ messages, settings: { anthropic: { model: "claude-opus-5-5", max_tokens: 64000 } } }))));
 ```
 
@@ -108,7 +108,7 @@ The provider calls the SDK's beta namespace, `client.beta.messages.stream`. A re
 Here Anthropic calls the tools of an MCP server itself:
 
 ```ts
-import { collect, user } from "@ai-patterns/conversation";
+import { collect, textPart, user } from "@ai-patterns/conversation";
 import type { AnthropicMessage, AnthropicSettings } from "@ai-patterns/anthropic-provider";
 
 const withDocs = {
@@ -119,7 +119,7 @@ const withDocs = {
   tools: [{ type: "mcp_toolset", mcp_server_name: "docs" }],
 } satisfies AnthropicSettings;
 
-const messages: AnthropicMessage[] = [user("What do the docs say about rain?")];
+const messages: AnthropicMessage[] = [user(textPart("What do the docs say about rain?"))];
 for (;;) {
   messages.push(...(await collect(claude({ messages, settings: { anthropic: withDocs } }))));
   const last = messages.at(-1);
@@ -151,7 +151,7 @@ const summarising = { ...opus, betas: compact, compaction: { type: "summarize" }
 
 // The summary takes the place of the messages it stands for.
 const summary = await collect(claude({ messages, settings: { anthropic: summarising } }));
-const next: AnthropicMessage[] = [...summary, user("Where were we?")];
+const next: AnthropicMessage[] = [...summary, user(textPart("Where were we?"))];
 next.push(...(await collect(claude({ messages: next, settings: { anthropic: { ...opus, betas: compact } } }))));
 ```
 
@@ -183,7 +183,7 @@ All of the above was tried against Anthropic's API on 2026-11-20, but for two th
 A toolset is one entry among the settings' `tools` that stands for a family of tools you run. It has no name of its own, and it needs no beta.
 
 ```ts
-import { collect, file, pendingToolCalls, toolResult, user, type ToolCall, type ToolResult } from "@ai-patterns/conversation";
+import { collect, file, pendingToolCalls, textPart, toolResult, user, type ToolCall, type ToolResult } from "@ai-patterns/conversation";
 import type { AnthropicMessage, AnthropicSettings } from "@ai-patterns/anthropic-provider";
 
 const withScreen = {
@@ -194,9 +194,9 @@ const withScreen = {
 
 // Yours: do on a real screen what the call asks, and say what came of it.
 const act = async (call: ToolCall): Promise<ToolResult> =>
-  call.name === "screenshot" ? toolResult(call, [file("image/png", await screenshot())]) : toolResult(call, "OK");
+  call.name === "screenshot" ? toolResult(call, [file("image/png", await screenshot())]) : toolResult(call, [textPart("OK")]);
 
-const messages: AnthropicMessage[] = [user("What is on the screen?")];
+const messages: AnthropicMessage[] = [user(textPart("What is on the screen?"))];
 for (;;) {
   messages.push(...(await collect(claude({ messages, settings: { anthropic: withScreen } }))));
   const calls = pendingToolCalls(messages);
@@ -245,7 +245,7 @@ const answer = (call: ToolCall): ToolResult & AnthropicResultHints => {
     }
     // What the call gave, and the state after it.
     default:
-      return { ...toolResult(call, "Done."), settings: { anthropic: { browser_state: { tabs } } } };
+      return { ...toolResult(call, [textPart("Done.")]), settings: { anthropic: { browser_state: { tabs } } } };
   }
 };
 ```
@@ -304,7 +304,7 @@ A timeout, a header and retries are the SDK's own options for one request. They 
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user, type Takes } from "@ai-patterns/conversation";
+import { text, textPart, user, type Takes } from "@ai-patterns/conversation";
 import { params, read, type AnthropicClient, type AnthropicOut, type AnthropicRequest } from "@ai-patterns/anthropic-provider";
 
 const withOptions = (client: AnthropicClient, options: Anthropic.RequestOptions): Takes<AnthropicRequest, AnthropicOut> =>
@@ -321,7 +321,7 @@ const claude = withOptions(client, { timeout: 30_000, maxRetries: 0 });
 // One request that differs: a provider made for it, from the same client.
 const title = await text(
   withOptions(client, { timeout: 5_000, headers: { "x-trace": "t1" } })({
-    messages: [user("Give this conversation a title.")],
+    messages: [user(textPart("Give this conversation a title."))],
     settings,
   }),
 );
@@ -341,7 +341,7 @@ To say the options request by request, make a provider whose request carries the
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { text, user, type Takes } from "@ai-patterns/conversation";
+import { text, textPart, user, type Takes } from "@ai-patterns/conversation";
 import { params, read, type AnthropicClient, type AnthropicOut, type AnthropicRequest } from "@ai-patterns/anthropic-provider";
 
 // A request for Anthropic, with the SDK's options for it beside the rest.
@@ -357,7 +357,7 @@ const settings = { anthropic: { model: "claude-opus-5-5", max_tokens: 64000 } };
 
 const title = await text(
   claude({
-    messages: [user("Give this conversation a title.")],
+    messages: [user(textPart("Give this conversation a title."))],
     settings,
     options: { timeout: 5_000, headers: { "x-trace": "t1" } },
   }),
@@ -405,12 +405,12 @@ const claude = keepingHeaders(new Anthropic());
 To read them from a turn, say that your history may hold them:
 
 ```ts
-import { collect, user } from "@ai-patterns/conversation";
+import { collect, textPart, user } from "@ai-patterns/conversation";
 
 type KeepingHeaders = AnthropicMessage & { details?: { anthropic?: { headers?: Record<string, string> } } };
 
 const settings = { anthropic: { model: "claude-opus-5-5", max_tokens: 64000 } };
-const messages: KeepingHeaders[] = [user("Hello.")];
+const messages: KeepingHeaders[] = [user(textPart("Hello."))];
 messages.push(...(await collect(claude({ messages, settings }))));
 
 const turn = messages.at(-1);

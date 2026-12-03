@@ -1,7 +1,7 @@
 // Searching the web, as a tool the model may call. Written against one thing
 // it needs: something that searches. Where the results come from is an
 // adapter's business; see cloudflare.ts.
-import { parse, type ToolCall, type ToolSpec } from '@ai-patterns/conversation';
+import { parse, textPart, type Output, type ToolCall, type ToolSpec } from '@ai-patterns/conversation';
 
 /** One search result. */
 export type Found = { url: string; title: string; description: string };
@@ -54,7 +54,7 @@ const told = {
 } as const satisfies ToolSpec;
 
 /** What the model is told of the search, and what a call to it does. Throws if the input does not fit or the search fails. */
-export type WebSearch = ToolSpec & { run: (call: ToolCall, signal?: AbortSignal) => Promise<string> };
+export type WebSearch = ToolSpec & { run: (call: ToolCall, signal?: AbortSignal) => Promise<Output> };
 
 /** The tool, searching with whatever it is given to search with. */
 export const webSearch = (search: Search): WebSearch => ({
@@ -64,6 +64,6 @@ export const webSearch = (search: Search): WebSearch => ({
     // A schema cannot say "not only spaces", so that is checked here.
     const wanted = query.trim();
     if (wanted === '') throw new Error('query must not be empty');
-    return listed(await search(wanted, signal));
+    return [textPart(listed(await search(wanted, signal)))];
   },
 });

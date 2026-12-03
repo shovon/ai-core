@@ -13,7 +13,7 @@ npm install @ai-patterns/conversation @ai-patterns/anthropic-provider @anthropic
 
 ```ts
 import Anthropic from "@anthropic-ai/sdk";
-import { collect, pendingToolCalls, toolResult, user, type ToolSpec } from "@ai-patterns/conversation";
+import { collect, pendingToolCalls, textPart, toolResult, user, type ToolSpec } from "@ai-patterns/conversation";
 import { anthropic, type AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 // A provider is a function. This one is Anthropic's.
@@ -28,14 +28,14 @@ const clock = {
 } as const satisfies ToolSpec;
 
 // A conversation is an array you own.
-const messages: AnthropicMessage[] = [user("What time is it?")];
+const messages: AnthropicMessage[] = [user(textPart("What time is it?"))];
 
 // An agent is a loop you write: the same call again, with a longer history.
 for (;;) {
   messages.push(...(await collect(claude({ messages, tools: [clock], settings }))));
   const calls = pendingToolCalls(messages);
   if (calls.length === 0) break;
-  messages.push({ from: "tool", content: calls.map((call) => toolResult(call, new Date().toISOString())) });
+  messages.push({ from: "tool", content: calls.map((call) => toolResult(call, [textPart(new Date().toISOString())])) });
 }
 ```
 

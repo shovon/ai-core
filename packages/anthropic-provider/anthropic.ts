@@ -4,6 +4,7 @@ import {
   answerToolCalls,
   fitSchema,
   fitToolIds,
+  textPart,
   toolResult,
   type End,
   type FilePart,
@@ -369,9 +370,11 @@ const freshId = (n: number) => `toolu_fitted_${n}`;
 // Anthropic rejects a history in which a tool call is not answered in the very
 // next message. A call left without a result is given this one on the way out.
 const unrun = (call: ToolCall) =>
-  toolResult(call, "Not run: this call was never given a result.", {
-    error: true,
-  });
+  toolResult(
+    call,
+    [textPart("Not run: this call was never given a result.")],
+    { error: true },
+  );
 
 // ── A shape, as Anthropic takes it ──────────────────────────────────────────
 //
@@ -744,13 +747,13 @@ export const named = <Name extends string>(
   /**
    * The system prompt as Anthropic takes it. Parts concatenate exactly, so they
    * are joined here and a block ends only where a hint needs one; with no hints
-   * the prompt goes out as a single string, the same as if it had been given as one.
+   * the prompt goes out as a single string.
    *
    * Between blocks the joining is Anthropic's. Whether it puts anything there is
    * not documented and has not been checked against the live API.
    */
   const instructions = (system: AnthropicRequest<Name>["system"]) => {
-    if (system === undefined || typeof system === "string") return system;
+    if (system === undefined) return undefined;
     const blocks: Anthropic.Beta.BetaTextBlockParam[] = [];
     let text = "";
     for (const part of system) {

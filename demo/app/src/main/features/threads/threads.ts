@@ -8,6 +8,7 @@ import {
   isToolCall,
   isToolInput,
   pendingToolCalls,
+  textPart,
   toolFailure,
   toolResult,
   user,
@@ -57,7 +58,7 @@ export type ThreadStore = {
  * aborted if the answer is stopped.
  */
 export type Tool = ToolSpec & {
-  run: (call: ToolCall, signal: AbortSignal) => Output | Promise<Output>;
+  run: (call: ToolCall, signal: AbortSignal) => Promise<Output>;
 };
 
 export type Ports = {
@@ -282,7 +283,7 @@ export const createThreads = ({
           {
             from: "tool",
             content: calls.map((call) =>
-              toolResult(call, why, { error: true }),
+              toolResult(call, [textPart(why)], { error: true }),
             ),
           },
         ]);
@@ -334,7 +335,7 @@ export const createThreads = ({
         // Named once, by the first thing said in it.
         if (thread.title === "")
           await store.putThread({ ...thread, title: titleOf(text) });
-        await answer(await extend(thread, [user(text)]), signal);
+        await answer(await extend(thread, [user(textPart(text))]), signal);
       }),
     answer: (id, after) =>
       alone(id, async (signal) => {

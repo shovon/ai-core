@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, type AnyMessage, type End, type PortableMessage, type Provider } from '@ai-patterns/conversation';
+import { parse, textPart, type AnyMessage, type End, type Output, type PortableMessage, type Provider } from '@ai-patterns/conversation';
 import { children, path } from '@ai-agent-library/tree';
 import { createThreads, titleOf, TOOL_ROUNDS, type Tool } from './threads.ts';
 import { memoryStore } from './memory-store.ts';
@@ -521,12 +521,12 @@ const lookup = (book: Record<string, string>) => {
   } as const;
   const made: Tool = {
     ...told,
-    run: (call) => {
+    run: async (call) => {
       const { word } = parse(told.schema, call.input);
       asked.push(word);
       const found = book[word];
       if (found === undefined) throw new Error(`no entry for ${word}`);
-      return found;
+      return [textPart(found)];
     },
   };
   return Object.assign(made, { asked });
@@ -591,7 +591,7 @@ test('with no tools, none are offered: the request does not mention them', async
 
 test('a tool whose schema cannot be enforced is a mistake in the code: the answer fails, and the model is not told', async () => {
   const schema = { type: 'string', pattern: '^a' };
-  const broken: Tool = { name: 'look_up', description: 'Looks a word up.', schema, run: (call) => String(parse(schema, call.input)) };
+  const broken: Tool = { name: 'look_up', description: 'Looks a word up.', schema, run: async (call) => [textPart(String(parse(schema, call.input)))] };
   const provider = scripted([calls('c1', 'look_up', 'azure'), stop], [say('Never asked.'), stop]);
   const { threads } = setup(provider, [broken]);
   const { id } = await threads.create();
@@ -604,7 +604,7 @@ test('stopped while a tool runs: every call still gets a result, so the thread c
     name: 'look_up',
     description: 'Looks a word up, slowly.',
     schema: { type: 'object' },
-    run: (_input, signal) => new Promise<string>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
+    run: (_input, signal) => new Promise<Output>((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')))),
   };
   const provider = scripted([calls('c1', 'look_up'), calls('c2', 'look_up'), stop], [say('Never mind.'), stop]);
   const { threads, store, go } = setup(provider, [slow]);
