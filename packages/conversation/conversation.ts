@@ -247,12 +247,13 @@ export type Request<
   T extends ToolSpec = ToolSpec,
 > = {
   /**
-   * Standing instructions for this call: one string, or text parts in order.
-   * Parts concatenate exactly: a list means the same as its texts joined with
-   * nothing between them, so any separator belongs in the text. Splitting a
-   * prompt into parts, for instance to put a hint on one, never changes it.
+   * Standing instructions for this call: text parts in order. `textPart`
+   * makes one from a string. Parts concatenate exactly: a list means the same
+   * as its texts joined with nothing between them, so any separator belongs in
+   * the text. Splitting a prompt into parts, for instance to put a hint on
+   * one, never changes it.
    */
-  system?: string | readonly S[];
+  system?: readonly S[];
   messages: readonly M[];
   /** What the model may call. An empty list means the same as leaving it out: the model can call nothing. */
   tools?: readonly T[];
@@ -368,16 +369,13 @@ export const isToolResult = (part: Part): part is ToolResult =>
   part.type === "tool_result";
 export const isEnd = (part: Part): part is End => part.type === "end";
 
-const textPart = (text: string): TextPart => ({ type: "text", text });
+/** A text part that says `text`. Wherever text goes it goes as a part, and this is the short way to write one. */
+export const textPart = (text: string): TextPart => ({ type: "text", text });
 
-export const user = <const C extends readonly (string | Part)[]>(
+/** A message from the user, holding these parts in order. */
+export const user = <const C extends readonly Part[]>(
   ...content: C
-): UserMessage<Exclude<C[number], string> | TextPart> => ({
-  from: "user",
-  content: content.map((c: string | Part) =>
-    typeof c === "string" ? textPart(c) : (c as Exclude<C[number], string>),
-  ),
-});
+): UserMessage<C[number]> => ({ from: "user", content });
 
 /** Standard base64 with padding, built without Node's Buffer so it runs anywhere. */
 const base64 = (bytes: Uint8Array): string => {
@@ -394,8 +392,8 @@ export const file = (mediaType: string, from: Uint8Array | URL): FilePart =>
     ? { type: "file", mediaType, url: from.href }
     : { type: "file", mediaType, data: base64(from) };
 
-/** What a tool gives back: text, or text and files in order. */
-export type Output = string | readonly (TextPart | FilePart)[];
+/** What a tool gives back: text and files, in order. */
+export type Output = readonly (TextPart | FilePart)[];
 
 /** The result of a call. `error` marks it as a failure, for the model to read and act on. */
 export const toolResult = (
@@ -405,7 +403,7 @@ export const toolResult = (
 ): ToolResult => ({
   type: "tool_result",
   id: call.id,
-  content: typeof output === "string" ? [textPart(output)] : output,
+  content: output,
   ...(error && { error }),
 });
 
@@ -848,8 +846,8 @@ export const answerToolCalls = <M extends AnyMessage>(
 /**
  * What each tool does, as a table: one function for every tool in a list,
  * under the tool's name. Each function is given the input of a call to its
- * own tool, typed by that tool's schema, and gives back what `toolResult`
- * takes.
+ * own tool, typed by that tool's schema, and gives back a promise of what
+ * `toolResult` takes.
  *
  * It is a type and nothing more. The tools stay plain data, the functions are
  * yours, and finding the one for a call and running it is your code. What the
@@ -877,7 +875,7 @@ export type Runs<
       [S in T[number] as S["name"]]: (
         input: Infer<S["schema"]>,
         ...more: More
-      ) => Promise<Output> | Output;
+      ) => Promise<Output>;
     };
 
 /**
@@ -915,7 +913,7 @@ const told = (error: unknown): string =>
 
 /** The error result for a call that failed: what the model reads of the failure. */
 export const toolFailure = (call: ToolCall, error: unknown): ToolResult =>
-  toolResult(call, told(error), { error: true });
+  toolResult(call, [textPart(told(error))], { error: true });
 
 // ── Schemas, and JSON that is still being written ───────────────────────────
 //

@@ -39,19 +39,19 @@ The examples below call this `provider`. The settings are anything Anthropic's `
 ## Ask once
 
 ```ts
-import { text, user } from "@ai-patterns/conversation";
+import { text, textPart, user } from "@ai-patterns/conversation";
 
-const answer = await text(provider({ messages: [user("Write a haiku about rain.")] }));
+const answer = await text(provider({ messages: [user(textPart("Write a haiku about rain."))] }));
 ```
 
-`user` makes a message from a bare string. `text` reads the stream to its end and returns the answer. It throws unless the model finished, so a reply that was cut off or refused never comes back looking like an answer.
+`textPart` makes a text part from a string, and `user` makes a message of the parts it is given. Text goes as a part wherever it goes, so there is one way to write it. `text` reads the stream to its end and returns the answer. It throws unless the model finished, so a reply that was cut off or refused never comes back looking like an answer.
 
-A request can also carry standing instructions:
+A request can also carry standing instructions, as text parts in order:
 
 ```ts
-import { text, user } from "@ai-patterns/conversation";
+import { text, textPart, user } from "@ai-patterns/conversation";
 
-const answer = await text(provider({ system: "Answer in French.", messages: [user("Hello.")] }));
+const answer = await text(provider({ system: [textPart("Answer in French.")], messages: [user(textPart("Hello."))] }));
 ```
 
 ## Stream
@@ -59,9 +59,9 @@ const answer = await text(provider({ system: "Answer in French.", messages: [use
 A provider returns an async iterable. Text arrives in pieces; print each as it comes.
 
 ```ts
-import { isText, user } from "@ai-patterns/conversation";
+import { isText, textPart, user } from "@ai-patterns/conversation";
 
-for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
+for await (const chunk of provider({ messages: [user(textPart("Tell me a story."))] })) {
   if (isText(chunk)) process.stdout.write(chunk.text);
 }
 ```
@@ -69,11 +69,11 @@ for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
 To show a reply while it grows, fold the chunks with `append`. It is pure: each call returns a new reply, and a turn still arriving has no `end` yet.
 
 ```ts
-import { append, user, type Reply } from "@ai-patterns/conversation";
+import { append, textPart, user, type Reply } from "@ai-patterns/conversation";
 import type { AnthropicOut } from "@ai-patterns/anthropic-provider";
 
 let reply: Reply<AnthropicOut> = [];
-for await (const chunk of provider({ messages: [user("Tell me a story.")] })) {
+for await (const chunk of provider({ messages: [user(textPart("Tell me a story."))] })) {
   reply = append(reply, chunk);
   // render `reply` here
 }
@@ -92,9 +92,9 @@ The stream is the request itself, so the loop is all there is to manage:
 A provider may also tell of a tool call while the model is still writing it. The input then arrives as `tool_input` parts, and `isToolInput` picks them out.
 
 ```ts
-import { isText, isToolInput, user } from "@ai-patterns/conversation";
+import { isText, isToolInput, textPart, user } from "@ai-patterns/conversation";
 
-for await (const chunk of provider({ messages: [user("What does package.json depend on?")], tools })) {
+for await (const chunk of provider({ messages: [user(textPart("What does package.json depend on?"))], tools })) {
   if (isText(chunk)) process.stdout.write(chunk.text);
   if (isToolInput(chunk)) process.stdout.write(chunk.text === "" ? `\n${chunk.name}: ` : chunk.text);
 }
@@ -135,12 +135,12 @@ The history is an array of messages, and it is the whole state. To continue, add
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
-import { collect, user } from "@ai-patterns/conversation";
+import { collect, textPart, user } from "@ai-patterns/conversation";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
-const messages: AnthropicMessage[] = [user("My name is Ada.")];
+const messages: AnthropicMessage[] = [user(textPart("My name is Ada."))];
 messages.push(...(await collect(provider({ messages }))));
-messages.push(user("What is my name?"));
+messages.push(user(textPart("What is my name?")));
 messages.push(...(await collect(provider({ messages }))));
 
 // Storing a history is JSON.stringify; loading it is JSON.parse.
@@ -186,6 +186,7 @@ import {
   isText,
   parse,
   pendingToolCalls,
+  textPart,
   toolFailure,
   toolResult,
   user,
@@ -199,7 +200,7 @@ import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 const run = async (call: ToolCall) => {
   switch (call.name) {
     case "read_file":
-      return readFile(parse(readFileTool.schema, call.input).path, "utf8");
+      return [textPart(await readFile(parse(readFileTool.schema, call.input).path, "utf8"))];
     default:
       throw new Error(`unknown tool: ${call.name}`);
   }
@@ -216,7 +217,7 @@ const answer = async (call: ToolCall): Promise<ToolResult> => {
   }
 };
 
-const messages: AnthropicMessage[] = [user("What does package.json depend on?")];
+const messages: AnthropicMessage[] = [user(textPart("What does package.json depend on?"))];
 
 for (;;) {
   messages.push(...(await collect(provider({ messages, tools }))));
@@ -236,7 +237,7 @@ console.log(answered.flatMap((turn) => (turn.from === "model" ? turn.content.fil
 ```
 
 - `pendingToolCalls` returns the tool calls the history is waiting on: those of the model's last turn, when that turn ended with `stop`, that have no result yet. When it returns none, the loop is over. [What a history is waiting on](https://shovon.github.io/ai-patterns/a-closer-look/pending-tool-calls) goes through it case by case.
-- `toolResult` makes the result of a call from a string, or from text and file parts in order. `toolFailure` makes an error result from whatever was thrown, in the thrower's own words.
+- `toolResult` makes the result of a call from text and file parts in order. `toolFailure` makes an error result from whatever was thrown, in the thrower's own words.
 - Here a missing tool, bad input and a thrown error all become an error result the model reads, so the loop keeps going. A schema the library cannot enforce stops it. Both are `answer`'s choice, and so yours.
 - A paused turn is unfinished and asks for nothing: it goes back as it is.
 - The loop also ends on a turn that was cut off or refused. Only `end === "stop"` means there is an answer, so check it after the loop.
@@ -264,7 +265,7 @@ Keep what each tool does in a table, apart from the tools, and have the compiler
 
 ```ts
 import { readdir, readFile } from "node:fs/promises";
-import { parse, type Output, type Runs, type ToolCall, type ToolSpec } from "@ai-patterns/conversation";
+import { parse, textPart, type Output, type Runs, type ToolCall, type ToolSpec } from "@ai-patterns/conversation";
 
 const listFilesTool = {
   name: "list_files",
@@ -275,8 +276,8 @@ const tools = [readFileTool, listFilesTool];
 
 // One function for each tool, under the tool's name, given that tool's input.
 const runs: Runs<typeof tools> = {
-  read_file: ({ path }) => readFile(path, "utf8"),
-  list_files: async ({ folder }) => (await readdir(folder)).join("\n"),
+  read_file: async ({ path }) => [textPart(await readFile(path, "utf8"))],
+  list_files: async ({ folder }) => [textPart((await readdir(folder)).join("\n"))],
 };
 
 // This takes the place of the switch. `answer` and the loop stay as they are.
@@ -284,12 +285,13 @@ const run = (call: ToolCall) => {
   const tool = tools.find((known) => known.name === call.name);
   if (!tool) throw new Error(`unknown tool: ${call.name}`);
   // The one line taken on trust: the tool and the function found by one name belong together.
-  const does = runs[tool.name] as (input: unknown) => Promise<Output> | Output;
+  const does = runs[tool.name] as (input: unknown) => Promise<Output>;
   return does(parse(tool.schema, call.input));
 };
 ```
 
 - `Runs` is a type and nothing more. A tool is still plain data with no function on it, and finding the function for a call and running it is still your code.
+- Each function gives back a promise of what `toolResult` takes: text and file parts in order. One with its answer already in hand is written `async`.
 - A tool with no function does not compile, so a tool added to `tools` cannot be left with nothing to run. Neither does a function that reads another tool's input, or a function under a name no tool has, where the table is written out.
 - A tool's name is read from its type, so each tool needs `as const`. Where one tool in the list has lost its name, no table is accepted at all.
 - Send the list the table is typed by. A request given some other list of tools is checked against nothing.
@@ -312,7 +314,7 @@ Ask before a call runs, and run calls one at a time:
 const results: ToolResult[] = [];
 for (const call of calls) {
   const allowed = call.name !== "delete_file" || (await confirm(call));
-  results.push(allowed ? await answer(call) : toolResult(call, "The user said no.", { error: true }));
+  results.push(allowed ? await answer(call) : toolResult(call, [textPart("The user said no.")], { error: true }));
 }
 messages.push({ from: "tool", content: results });
 ```
@@ -348,7 +350,7 @@ const messages: AnthropicMessage[] = results.reduce(append, loaded);
 To get the answer as JSON that fits a schema, which vendors call structured outputs, put the schema on the request as `shape`. It is plain data. The answer comes back as text: `JSON.parse` reads it, and `parse(schema, value)`, the same function that reads a tool call's input, checks it and types it. The one schema is told to the model, types what `parse` returns, and is what the answer is checked against.
 
 ```ts
-import { parse, text, user } from "@ai-patterns/conversation";
+import { parse, text, textPart, user } from "@ai-patterns/conversation";
 
 const triage = {
   type: "object",
@@ -363,7 +365,7 @@ const triage = {
 
 const ticket = parse(
   triage,
-  JSON.parse(await text(provider({ system: "Triage the support ticket.", messages: [user(email)], shape: { schema: triage } }))),
+  JSON.parse(await text(provider({ system: [textPart("Triage the support ticket.")], messages: [user(textPart(email))], shape: { schema: triage } }))),
 );
 // ticket: { category: "billing" | "bug" | "other"; urgent: boolean; orderId: string | null }
 ```
@@ -392,10 +394,10 @@ Nothing enforces that style. Each provider sends what its vendor takes and refus
 A tool call's input and an answer asked for in a shape both arrive as the text of a JSON document, a piece at a time. `partial` reads what the text holds so far, where `JSON.parse` would throw until the last piece.
 
 ```ts
-import { isText, partial, user } from "@ai-patterns/conversation";
+import { isText, partial, textPart, user } from "@ai-patterns/conversation";
 
 let written = "";
-for await (const chunk of provider({ messages: [user(email)], shape: { schema: triage } })) {
+for await (const chunk of provider({ messages: [user(textPart(email))], shape: { schema: triage } })) {
   if (!isText(chunk)) continue;
   written += chunk.text;
   render(partial(written)); // {} then { category: "bil" } then { category: "billing", urgent: true } ...
@@ -429,9 +431,9 @@ for await (const chunk of provider({ messages, tools })) {
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { file, text, user } from "@ai-patterns/conversation";
+import { file, text, textPart, user } from "@ai-patterns/conversation";
 
-const seen = await text(provider({ messages: [user("What is in this picture?", file("image/png", await readFile("cat.png")))] }));
+const seen = await text(provider({ messages: [user(textPart("What is in this picture?"), file("image/png", await readFile("cat.png")))] }));
 ```
 
 The Anthropic provider sends JPEG, PNG, GIF and WebP images, PDFs and plain text files. Any other type is an error, never a silent drop. A text file goes as the text itself, so it cannot be given by link.
@@ -443,7 +445,7 @@ A file may carry Anthropic's own settings for it, in its `settings`, under Anthr
 A file given by link is fetched by the vendor, not by you. That fails when the link is private, local or needs credentials, and some files cannot be given by link at all: Anthropic takes a text file only as its text. The library does no fetching. Fetch the file yourself and give its bytes:
 
 ```ts
-import { file, user, type FilePart, type TextPart, type UserMessage } from "@ai-patterns/conversation";
+import { file, textPart, user, type FilePart, type TextPart, type UserMessage } from "@ai-patterns/conversation";
 
 // A linked file as its bytes. Everything else about the part is kept, a hint included.
 const fetched = async (part: FilePart & { url: string }, get: typeof fetch): Promise<FilePart> => {
@@ -464,7 +466,7 @@ const inlined = async (
   ),
 });
 
-messages.push(await inlined(user(file("application/pdf", new URL("http://localhost:8080/report.pdf")), "Summarise.")));
+messages.push(await inlined(user(file("application/pdf", new URL("http://localhost:8080/report.pdf")), textPart("Summarise."))));
 ```
 
 - Done once, as here, the history holds the bytes: it is larger, and the file is fetched one time.
@@ -486,14 +488,14 @@ With Anthropic, a document is cited only if it was sent with citations switched 
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { collect, file, isSource, isText, supported, user } from "@ai-patterns/conversation";
+import { collect, file, isSource, isText, supported, textPart, user } from "@ai-patterns/conversation";
 import type { AnthropicMessage } from "@ai-patterns/anthropic-provider";
 
 const report = {
   ...file("application/pdf", await readFile("report.pdf")),
   settings: { anthropic: { citations: { enabled: true }, title: "Q3 report" } },
 };
-const messages: AnthropicMessage[] = [user(report, "What drove the margin change?")];
+const messages: AnthropicMessage[] = [user(report, textPart("What drove the margin change?"))];
 messages.push(...(await collect(provider({ messages }))));
 ```
 
@@ -536,7 +538,7 @@ for (const [i, part] of turn.content.entries()) {
 A finished model turn also holds what the provider said of the response that made it.
 
 ```ts
-const messages: AnthropicMessage[] = [user("Count to three.")];
+const messages: AnthropicMessage[] = [user(textPart("Count to three."))];
 messages.push(...(await collect(provider({ messages }))));
 
 const turn = messages.at(-1);
@@ -624,7 +626,7 @@ A provider is made with a client and nothing else. Its vendor's settings go on e
 ```ts
 const answer = await text(
   claude({
-    messages: [user("Write a haiku about rain.")],
+    messages: [user(textPart("Write a haiku about rain."))],
     settings: { anthropic: { model: "claude-opus-5-5", max_tokens: 64000 } },
   }),
 );
@@ -655,7 +657,7 @@ const provider = (request: Omit<AnthropicRequest, "settings">) =>
 // One request that differs: the same value, with what differs changed.
 const title = await text(
   claude({
-    messages: [user("Give this conversation a title.")],
+    messages: [user(textPart("Give this conversation a title."))],
     settings: { anthropic: { ...opus, output_config: { effort: "low" }, stop_sequences: ["\n"] } },
   }),
 );
@@ -681,7 +683,7 @@ const searching = {
   tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }],
 } satisfies AnthropicSettings;
 
-const messages: AnthropicMessage[] = [user("What changed in the last TypeScript release?")];
+const messages: AnthropicMessage[] = [user(textPart("What changed in the last TypeScript release?"))];
 for (;;) {
   messages.push(...(await collect(claude({ messages, settings: { anthropic: searching } }))));
   const last = messages.at(-1);
@@ -717,14 +719,14 @@ The computer and browser toolsets go in the settings too. A call to one of their
 A provider is one function: it takes a request and returns an async iterable of parts, with one `end` chunk closing each turn. That is all a fake for a test needs.
 
 ```ts
-import { text, user, type AnyMessage, type Provider, type TextPart } from "@ai-patterns/conversation";
+import { text, textPart, user, type AnyMessage, type Provider, type TextPart } from "@ai-patterns/conversation";
 
 const canned: Provider<AnyMessage, TextPart> = async function* () {
   yield { type: "text", text: "Hello." };
   yield { type: "end", reason: "stop" };
 };
 
-const said = await text(canned({ messages: [user("Hi.")] })); // "Hello."
+const said = await text(canned({ messages: [user(textPart("Hi."))] })); // "Hello."
 ```
 
 For a real one:
@@ -763,10 +765,10 @@ For a real one:
 Code that only needs text can ask for the narrowest provider, and any richer one fits:
 
 ```ts
-import { text, user, type Part, type Provider, type TextPart, type UserMessage } from "@ai-patterns/conversation";
+import { text, textPart, user, type Part, type Provider, type TextPart, type UserMessage } from "@ai-patterns/conversation";
 
 const summarise = (provider: Provider<UserMessage<TextPart>, Part>) => (document: string) =>
-  text(provider({ messages: [user(`Summarise: ${document}`)] }));
+  text(provider({ messages: [user(textPart(`Summarise: ${document}`))] }));
 ```
 
 ## A part of your own, in pieces

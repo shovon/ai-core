@@ -3,19 +3,19 @@
 // yields parts. What it says is decided here, where a model would decide.
 
 // #region stand-ins
-import type {
-  AnyMessage,
-  End,
-  Part,
-  Provider,
-  TextPart,
-  ToolCall,
+import {
+  textPart,
+  type AnyMessage,
+  type End,
+  type Part,
+  type Provider,
+  type TextPart,
+  type ToolCall,
 } from "@ai-patterns/conversation";
 
 /** Any provider at all: a model, or anything made from one. */
 export type Model = Provider<AnyMessage, Part>;
 
-export const says = (text: string): TextPart => ({ type: "text", text });
 export const calls = (
   id: string,
   name: string,
@@ -59,7 +59,7 @@ export const toldSince = (messages: readonly AnyMessage[]): string[] =>
 /** A provider that says each of `turns` in order, one each time it is asked. */
 export const scripted = (...turns: readonly (readonly Part[])[]): Model => {
   let asked = 0;
-  return standIn(() => turns[asked++] ?? [says("I have nothing to add.")]);
+  return standIn(() => turns[asked++] ?? [textPart("I have nothing to add.")]);
 };
 
 // What the researcher's stand-in looks up for each question it knows.
@@ -75,7 +75,7 @@ export const researcherModel: Model = standIn((messages) => {
   const asked = lastAsked(messages);
   return found === undefined
     ? [calls(`look-${asked}`, "look_up", { about: about[asked] ?? asked })]
-    : [says(`It is ${found}.`)];
+    : [textPart(`It is ${found}.`)];
 });
 
 /** Stands in for a lead's model: it hands out two questions at once, then joins the answers. */
@@ -83,9 +83,9 @@ export const leadModel: Model = standIn((messages) => {
   const found = toldSince(messages);
   return found.length === 0
     ? [
-        says("I will have both looked into."),
+        textPart("I will have both looked into."),
         calls("peru", "research", { task: "What is the capital of Peru?" }),
         calls("france", "research", { task: "What is the capital of France?" }),
       ]
-    : [says(found.join(" "))];
+    : [textPart(found.join(" "))];
 });

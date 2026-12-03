@@ -5,6 +5,7 @@
 import {
   isSchemaError,
   parse,
+  textPart,
   toolFailure,
   toolResult,
   type ToolSpec,
@@ -34,7 +35,7 @@ const answer: Answer = (call, signal) => {
     const { about } = parse(lookUpTool.schema, call.input);
     const found = facts[about];
     if (found === undefined) throw new Error(`nothing on ${about}`);
-    return toolResult(call, found);
+    return toolResult(call, [textPart(found)]);
   } catch (error) {
     // A mistake in the schema, or a cancelled call, is not for the model.
     if (isSchemaError(error)) throw error;
@@ -51,7 +52,9 @@ export const researcherWith = (model: Model): Model => {
   return (request) =>
     loop({
       ...request,
-      system: "You are a researcher. Look up what you need, then answer.",
+      system: [
+        textPart("You are a researcher. Look up what you need, then answer."),
+      ],
       tools: [lookUpTool],
     });
 };

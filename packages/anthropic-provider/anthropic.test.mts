@@ -34,6 +34,7 @@ import {
   pendingToolCalls,
   supported,
   text,
+  textPart,
   toolResult,
   totalUsage,
   user,
@@ -174,7 +175,7 @@ const weather: ToolSpec = {
   schema: { type: "object" },
 };
 // Running a tool is the caller's business: here every call comes to the same thing.
-const answered = (call: ToolCall) => toolResult(call, "18C");
+const answered = (call: ToolCall) => toolResult(call, [textPart("18C")]);
 const blocks = (m: any) => m.content.map((b: any) => b.type).join("+");
 
 test("a tool call is told as it is written: that it has begun, each piece of its input, then the call itself, whole", async () => {
@@ -182,7 +183,7 @@ test("a tool call is told as it is written: that it has begun, each piece of its
   const chunks: object[] = [];
   let reply: Reply<AnthropicOut> = [];
   const growing: unknown[] = [];
-  for await (const chunk of provider({ messages: [user("weather?")] })) {
+  for await (const chunk of provider({ messages: [user(textPart("weather?"))] })) {
     chunks.push(chunk);
     reply = append(reply, chunk);
     growing.push(reply[0]?.content.at(-1));
@@ -220,7 +221,7 @@ test("a tool call is told as it is written: that it has begun, each piece of its
 
 test("reply: text streams; a tool call is left whole; thinking is told as reasoning and arrives whole as a native part", async () => {
   const provider = claudeWith(client([], thinksThenCalls), options);
-  const reply = await collect(provider({ messages: [user("weather?")] }));
+  const reply = await collect(provider({ messages: [user(textPart("weather?"))] }));
   assert.equal(reply.length, 1);
   const [turn] = reply;
   assert.ok(turn?.from === "model" && turn.end === "stop");
@@ -255,7 +256,7 @@ test("request: each origin is translated to its role; the model turn echoes back
     options,
   );
   const messages: AnthropicMessage[] = [
-    user(file("image/png", new Uint8Array([1, 2, 3])), "weather?"),
+    user(file("image/png", new Uint8Array([1, 2, 3])), textPart("weather?")),
   ];
   messages.push(...(await collect(provider({ messages }))));
   messages.push({
@@ -268,7 +269,7 @@ test("request: each origin is translated to its role; the model turn echoes back
       },
     ],
   });
-  await collect(provider({ system: "Be brief.", messages, tools: [weather] }));
+  await collect(provider({ system: [textPart("Be brief.")], messages, tools: [weather] }));
 
   const body = sent[1];
   assert.equal(body.system, "Be brief.");
@@ -308,7 +309,7 @@ test("an empty list of tools is the same as none: the request does not mention t
     client(sent, says("a"), says("b"), says("c")),
     options,
   );
-  const messages = [user("hi")];
+  const messages = [user(textPart("hi"))];
   await collect(claude({ messages }));
   await collect(claude({ messages, tools: [] }));
   await collect(claude({ messages, tools: [weather] }));
@@ -350,7 +351,7 @@ test("a call left without a result is answered on the way out, and the history k
     client(sent, cutOff, says("Just Toronto, then.")),
     options,
   );
-  const messages: AnthropicMessage[] = [user("weather in Toronto and Ottawa?")];
+  const messages: AnthropicMessage[] = [user(textPart("weather in Toronto and Ottawa?"))];
   messages.push(...(await collect(claude({ messages, tools: [weather] }))));
   // The turn did not finish, so nothing in it is run: the half-written call looks like a whole one.
   assert.deepEqual(messages[1]?.content.at(-1), {
@@ -361,7 +362,7 @@ test("a call left without a result is answered on the way out, and the history k
   });
   assert.deepEqual(pendingToolCalls(messages), []);
 
-  messages.push(user("never mind, just Toronto"));
+  messages.push(user(textPart("never mind, just Toronto")));
   const before = structuredClone(messages);
   await collect(claude({ messages, tools: [weather] }));
   const history = sent[1].messages;
@@ -397,14 +398,14 @@ test("a reply, its tool results and the next reply continue the conversation wit
     client(sent, thinksThenCalls, says("It is 18C."), says("Colder.")),
     options,
   );
-  const messages: AnthropicMessage[] = [user("weather?")];
+  const messages: AnthropicMessage[] = [user(textPart("weather?"))];
   messages.push(...(await collect(claude({ messages, tools: [weather] }))));
   messages.push({
     from: "tool",
     content: pendingToolCalls(messages).map(answered),
   });
   messages.push(...(await collect(claude({ messages, tools: [weather] }))));
-  messages.push(user("and tomorrow?"));
+  messages.push(user(textPart("and tomorrow?")));
   assert.equal(await text(claude({ messages, tools: [weather] })), "Colder.");
 
   const history = sent[2].messages;
@@ -468,7 +469,7 @@ test("one history across two providers: each gets its own private parts back, an
     >,
     prompt: string,
   ) => {
-    messages.push(user(prompt));
+    messages.push(user(textPart(prompt)));
     messages.push(...(await collect(provider({ messages }))));
   };
   await hit(claude, "one");
@@ -527,7 +528,7 @@ test("another provider's tool-call ids are made acceptable, and still pair with 
       content: [{ type: "text", text: "ok" }],
     }) as const;
   const messages: PortableMessage[] = [
-    user("go"),
+    user(textPart("go")),
     {
       from: "model",
       end: "stop",
@@ -716,7 +717,7 @@ test("hints: a hinted history is still a portable one, and the plain helpers car
     text: "A long reference document.",
     settings: { anthropic: { cache_control: { type: "ephemeral" } } },
   } as const;
-  const messages: PortableMessage[] = [user(document, "What does it say?")];
+  const messages: PortableMessage[] = [user(document, textPart("What does it say?"))];
   // The other provider is typed for a portable history and is handed the hinted one unchanged.
   await collect(other(seen)({ messages }));
   await collect(claudeWith(client(sent, says("ok")), options)({ messages }));
@@ -738,7 +739,7 @@ test("the system prompt can be text parts, each with its own cache breakpoint", 
     settings: { anthropic: { cache_control: { type: "ephemeral" } } },
   } as const;
   const today = { type: "text", text: "Today is Monday." } as const;
-  const messages = [user("hi")];
+  const messages = [user(textPart("hi"))];
 
   await collect(provider({ system: [rules, today], messages }));
   assert.deepEqual(sent[0].system, [
@@ -750,7 +751,7 @@ test("the system prompt can be text parts, each with its own cache breakpoint", 
     { type: "text", text: "Today is Monday." },
   ]);
   // A string still goes out as a string, and an empty list as no system prompt at all.
-  await collect(provider({ system: "Be brief.", messages }));
+  await collect(provider({ system: [textPart("Be brief.")], messages }));
   assert.equal(sent[1].system, "Be brief.");
   await collect(provider({ system: [], messages }));
   assert.equal("system" in sent[2], false);
@@ -775,7 +776,7 @@ test("system parts concatenate exactly: a list means the same as its joined stri
   const here = { cache_control: { type: "ephemeral" } } as const;
   const part = (text: string, anthropic?: typeof here) =>
     ({ type: "text", text, ...(anthropic && { settings: { anthropic } }) }) as const;
-  const messages = [user("hi")];
+  const messages = [user(textPart("hi"))];
 
   // With no hints, the list and the string produce the same request.
   await collect(
@@ -784,7 +785,7 @@ test("system parts concatenate exactly: a list means the same as its joined stri
       messages,
     }),
   );
-  await collect(provider({ system: "Be brief. Use metric units.", messages }));
+  await collect(provider({ system: [textPart("Be brief. Use metric units.")], messages }));
   assert.equal(sent[0].system, "Be brief. Use metric units.");
   assert.deepEqual(sent[0], sent[1]);
 
@@ -821,7 +822,7 @@ test("a system part that is not text is rejected here, and nothing is sent", asy
     JSON.stringify([{ type: "file", mediaType: "image/png", data: "x" }]),
   );
   await assert.rejects(
-    collect(provider({ system, messages: [user("hi")] })),
+    collect(provider({ system, messages: [user(textPart("hi"))] })),
     /cannot send a "file" part/,
   );
   assert.equal(sent.length, 0);
@@ -832,7 +833,7 @@ test("a portable request, with a plain system prompt in parts, is accepted by bo
   const seen: Request<PortableMessage>[] = [];
   const request: Request<PortableMessage> = {
     system: [{ type: "text", text: "Be brief." }],
-    messages: [user("hi")],
+    messages: [user(textPart("hi"))],
   };
   await collect(other(seen)(request));
   await collect(claudeWith(client(sent, says("ok")), options)(request));
@@ -846,7 +847,7 @@ test("automatic caching is a setting and reaches the request as is", async () =>
     ...options,
     cache_control: { type: "ephemeral" },
   });
-  await collect(provider({ messages: [user("hi")] }));
+  await collect(provider({ messages: [user(textPart("hi"))] }));
   assert.deepEqual(sent[0].cache_control, { type: "ephemeral" });
 });
 
@@ -871,7 +872,7 @@ test("a tool's settings for Anthropic are sent as they are, beside what the tool
       },
     },
   } as const satisfies AnthropicTool;
-  await collect(provider({ messages: [user("hi")], tools: [strict, weather] }));
+  await collect(provider({ messages: [user(textPart("hi"))], tools: [strict, weather] }));
   assert.deepEqual(sent[0].tools, [
     {
       name: "get_weather",
@@ -911,7 +912,7 @@ test("a tool's settings cannot replace what the tool is, and a field for another
   };
   // Any provider's request type takes it: the field rides along unseen.
   const portable: Provider<PortableMessage, Part> = provider;
-  await collect(portable({ messages: [user("hi")], tools: [tool] }));
+  await collect(portable({ messages: [user(textPart("hi"))], tools: [tool] }));
   assert.deepEqual(sent[0].tools, [
     {
       name: "get_weather",
@@ -951,7 +952,7 @@ test("a turn ends with Anthropic's account of the response: its id and model, an
     }),
     options,
   );
-  const messages: AnthropicMessage[] = [user("count")];
+  const messages: AnthropicMessage[] = [user(textPart("count"))];
   const chunks: object[] = [];
   let reply: Reply<AnthropicOut> = [];
   for await (const chunk of provider({ messages })) {
@@ -990,7 +991,7 @@ test("a turn ends with Anthropic's account of the response: its id and model, an
   assert.deepEqual(JSON.parse(JSON.stringify(turn)), turn);
 
   // None of it is sent back: a turn goes out as its role and content alone.
-  messages.push(user("go on"));
+  messages.push(user(textPart("go on")));
   await collect(provider({ messages }));
   assert.deepEqual(sent[1].messages[1], {
     role: "assistant",
@@ -1000,7 +1001,7 @@ test("a turn ends with Anthropic's account of the response: its id and model, an
 
 test("a response that does not name its request still ends with the rest of the account", async () => {
   const provider = claudeWith(client([], says("ok")), options);
-  const [turn] = await collect(provider({ messages: [user("hi")] }));
+  const [turn] = await collect(provider({ messages: [user(textPart("hi"))] }));
   assert.ok(turn?.from === "model");
   const kept: AnthropicMessage = turn;
   assert.ok(kept.from === "model");
@@ -1014,7 +1015,7 @@ test("a response that does not name its request still ends with the rest of the 
 
 test("usage: each turn reports what it cost, with cached tokens counted into the input", async () => {
   const plain = claudeWith(client([], says("ok")), options);
-  const [turn] = await collect(plain({ messages: [user("hi")] }));
+  const [turn] = await collect(plain({ messages: [user(textPart("hi"))] }));
   assert.deepEqual(turn?.from === "model" && turn.usage, {
     input: 1,
     output: 5,
@@ -1039,7 +1040,7 @@ test("usage: each turn reports what it cost, with cached tokens counted into the
     ...finish("end_turn"),
   ]);
   const [second] = await collect(
-    claudeWith(client([], cached), options)({ messages: [user("hi")] }),
+    claudeWith(client([], cached), options)({ messages: [user(textPart("hi"))] }),
   );
   assert.deepEqual(second?.from === "model" && second.usage, {
     input: 123,
@@ -1063,7 +1064,7 @@ test("usage: thinking tokens are told as reasoning, within the output, when Anth
     { type: "message_stop" },
   ]);
   const provider = claudeWith(client([], thought, says("ok")), options);
-  const messages: AnthropicMessage[] = [user("a colour?")];
+  const messages: AnthropicMessage[] = [user(textPart("a colour?"))];
   messages.push(...(await collect(provider({ messages }))));
   const turn = messages[1];
   assert.ok(turn?.from === "model");
@@ -1080,7 +1081,7 @@ test("usage: thinking tokens are told as reasoning, within the output, when Anth
   });
 
   // A turn Anthropic gives no such count for reports none, and adds nothing to the total.
-  messages.push(user("thanks"));
+  messages.push(user(textPart("thanks")));
   messages.push(...(await collect(provider({ messages }))));
   const last = messages.at(-1);
   assert.ok(last?.from === "model" && last.usage);
@@ -1094,7 +1095,7 @@ test("stop reasons: a paused turn is 'pause', one this version does not know is 
       client([], sse([start, ...speaks(0, "so far"), ...finish(stop_reason)])),
       options,
     );
-    const [turn] = await collect(provider({ messages: [user("hi")] }));
+    const [turn] = await collect(provider({ messages: [user(textPart("hi"))] }));
     return turn?.from === "model" && turn.end;
   };
   assert.equal(await ending("pause_turn"), "pause");
@@ -1120,7 +1121,7 @@ test("stop reasons: a paused turn is 'pause', one this version does not know is 
 test("each turn ends exactly once, after everything else", async () => {
   const provider = claudeWith(client([], thinksThenCalls), options);
   const types: string[] = [];
-  for await (const chunk of provider({ messages: [user("weather?")] }))
+  for await (const chunk of provider({ messages: [user(textPart("weather?"))] }))
     types.push(chunk.type);
   // Thinking: that it began, what was shown of it, then the block itself.
   // A call: that it began, each piece of its input, then the call itself.
@@ -1168,7 +1169,7 @@ test("abort: the signal cancels the request and the stream throws", async () => 
     for await (const chunk of claudeWith(
       hanging,
       options,
-    )({ messages: [user("hi")], signal: controller.signal }))
+    )({ messages: [user(textPart("hi"))], signal: controller.signal }))
       chunks.push(chunk.type);
   })();
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1213,7 +1214,7 @@ test("a history is plain JSON: stored and loaded, it is equal and sends the same
         settings: { anthropic: { cache_control: { type: "ephemeral" } } },
       },
       file("application/pdf", new URL("https://example.com/a.pdf")),
-      "weather?",
+      textPart("weather?"),
     ),
   ];
   messages.push(...(await collect(claude({ messages, tools: [snapshot] }))));
@@ -1248,10 +1249,10 @@ test("a history is plain JSON: stored and loaded, it is equal and sends the same
   assert.deepEqual(loaded, messages);
 
   await collect(
-    claude({ messages: [...messages.slice(0, 4), user("and tomorrow?")] }),
+    claude({ messages: [...messages.slice(0, 4), user(textPart("and tomorrow?"))] }),
   );
   await collect(
-    claude({ messages: [...loaded.slice(0, 4), user("and tomorrow?")] }),
+    claude({ messages: [...loaded.slice(0, 4), user(textPart("and tomorrow?"))] }),
   );
   assert.deepEqual(sent[3], sent[2]);
   const [image, pdf] = sent[2].messages[0].content;
@@ -1304,13 +1305,13 @@ test("a file part with no usable content is rejected here, never sent empty", as
 test("a turn holding only another provider's private parts is left out, not sent empty", async () => {
   const sent: any[] = [];
   const messages: PortableMessage[] = [
-    user("one"),
+    user(textPart("one")),
     {
       from: "model",
       content: [{ type: "native", provider: "other", value: {} }],
       end: "stop",
     },
-    user("two"),
+    user(textPart("two")),
   ];
   await collect(claudeWith(client(sent, says("ok")), options)({ messages }));
   assert.deepEqual(
@@ -1361,13 +1362,13 @@ test("a file a model made, in another provider's turn, goes to Anthropic as a fi
   // A portable history in which some other model drew a picture.
   const drawn = file("image/png", new Uint8Array([1, 2, 3]));
   const messages: PortableMessage[] = [
-    user("draw a cat"),
+    user(textPart("draw a cat")),
     {
       from: "model",
       content: [{ type: "text", text: "Here it is." }, drawn],
       end: "stop",
     },
-    user("what did you draw?"),
+    user(textPart("what did you draw?")),
   ];
   await collect(provider({ messages }));
   assert.deepEqual(sent[0].messages[1], {
@@ -1387,7 +1388,7 @@ test("a file a model made, in another provider's turn, goes to Anthropic as a fi
     end: "stop",
   };
   await assert.rejects(
-    collect(provider({ messages: [user("sing"), sung, user("again")] })),
+    collect(provider({ messages: [user(textPart("sing")), sung, user(textPart("again"))] })),
     /audio\/wav/,
   );
   assert.equal(sent.length, 1);
@@ -1414,7 +1415,7 @@ test("a file's settings for Anthropic go on a document as they are; an image tak
         ...file("image/png", new Uint8Array([1, 2, 3])),
         settings: { anthropic: settings },
       },
-      "What drove the margin change?",
+      textPart("What drove the margin change?"),
     ),
   ];
   await collect(provider({ messages }));
@@ -1440,7 +1441,7 @@ test("a text file goes to Anthropic as a document holding the text itself", asyn
     ...file("text/plain", new TextEncoder().encode(words)),
     settings: { anthropic: { citations: { enabled: true }, title: "Notes" } },
   };
-  await collect(provider({ messages: [user(notes, "Summarise.")] }));
+  await collect(provider({ messages: [user(notes, textPart("Summarise."))] }));
   assert.deepEqual(sent[0].messages[0].content[0], {
     type: "document",
     source: { type: "text", media_type: "text/plain", data: words },
@@ -1460,7 +1461,7 @@ test("a text file goes to Anthropic as a document holding the text itself", asyn
   await collect(
     provider({
       messages: [
-        user("read it"),
+        user(textPart("read it")),
         { from: "model", content: [call], end: "stop" },
         { from: "tool", content: [toolResult(call, [notes])] },
       ],
@@ -1543,7 +1544,7 @@ const webSource = {
 test("what a passage rests on is told as sources, directly after its text, each with how much text is its own", async () => {
   const provider = claudeWith(client([], citing), options);
   const chunks: object[] = [];
-  for await (const chunk of provider({ messages: [user("margins?")] }))
+  for await (const chunk of provider({ messages: [user(textPart("margins?"))] }))
     chunks.push(chunk);
   assert.deepEqual(chunks.slice(0, -1), [
     { type: "text", text: "Margins fell, " },
@@ -1556,7 +1557,7 @@ test("what a passage rests on is told as sources, directly after its text, each 
 
   // Folded, the passage has joined the text before it, and the span still says which part is cited.
   const [turn] = await collect(
-    claudeWith(client([], citing), options)({ messages: [user("margins?")] }),
+    claudeWith(client([], citing), options)({ messages: [user(textPart("margins?"))] }),
   );
   assert.ok(turn?.from === "model");
   assert.deepEqual(turn.content, [
@@ -1580,8 +1581,8 @@ test("what a passage rests on is told as sources, directly after its text, each 
 test("Anthropic's own sources go back as citations on the passage they support, and no one else's are sent", async () => {
   const sent: any[] = [];
   const provider = claudeWith(client(sent, citing, says("ok"), says("ok")), options);
-  const messages: AnthropicMessage[] = [user("margins?")];
-  messages.push(...(await collect(provider({ messages }))), user("go on"));
+  const messages: AnthropicMessage[] = [user(textPart("margins?"))];
+  messages.push(...(await collect(provider({ messages }))), user(textPart("go on")));
   await collect(provider({ messages }));
   // The passage is its own block again, with both citations; the text around it has none.
   assert.deepEqual(sent[1].messages[1], {
@@ -1602,7 +1603,7 @@ test("a source is sent only where Anthropic can take it: its own, after text, wi
   const sent: any[] = [];
   const provider = claudeWith(client(sent, says("ok")), options);
   const messages: AnthropicMessage[] = [
-    user("margins?"),
+    user(textPart("margins?")),
     {
       from: "model",
       content: [
@@ -1626,7 +1627,7 @@ test("a source is sent only where Anthropic can take it: its own, after text, wi
       ],
       end: "stop",
     },
-    user("go on"),
+    user(textPart("go on")),
   ];
   await collect(provider({ messages }));
   assert.deepEqual(sent[0].messages[1].content, [
@@ -1644,7 +1645,7 @@ test("a source is sent only where Anthropic can take it: its own, after text, wi
 // A model turn as it is sent back, read out of the request: its blocks, as JSON has them.
 const sentBack = (content: Extract<AnthropicMessage, { from: "model" }>["content"]) => {
   const request = params({
-    messages: [user("margins?"), { from: "model", content, end: "stop" }, user("go on")],
+    messages: [user(textPart("margins?")), { from: "model", content, end: "stop" }, user(textPart("go on"))],
     settings: { anthropic: options },
   });
   const blocks: Anthropic.Beta.BetaContentBlockParam[] = JSON.parse(
@@ -1662,7 +1663,6 @@ const cites = (quote: string, span?: number) => ({
   ...(span !== undefined && { span }),
   details: { anthropic: { ...onPage, cited_text: quote } },
 });
-const written = (t: string): TextPart => ({ type: "text", text: t });
 // What each character of the turn's text is cited by.
 const citedBy = (blocks: Anthropic.Beta.BetaContentBlockParam[]) =>
   blocks.flatMap((block) =>
@@ -1692,29 +1692,29 @@ test("a source goes back on all the text before it: on every block its passage c
   const [a, b] = ["Margins fell, ", "mainly on freight."];
   const A = [{ ...onPage, cited_text: "A" }];
   // No span: all the text, though it is two parts. The parts are not joined.
-  assert.deepEqual(sentBack([written(a), written(b), cites("A")]), [
+  assert.deepEqual(sentBack([textPart(a), textPart(b), cites("A")]), [
     { type: "text", text: a, citations: A },
     { type: "text", text: b, citations: A },
   ]);
-  assert.deepEqual(sentBack([written(a + b), cites("A")]), [
+  assert.deepEqual(sentBack([textPart(a + b), cites("A")]), [
     { type: "text", text: a + b, citations: A },
   ]);
   // A span that ends where a part begins cuts nothing.
   for (const content of [
-    [written(a), written(b), cites("A", 18)],
-    [written(a + b), cites("A", 18)],
+    [textPart(a), textPart(b), cites("A", 18)],
+    [textPart(a + b), cites("A", 18)],
   ])
     assert.deepEqual(sentBack(content), [
       { type: "text", text: a },
       { type: "text", text: b, citations: A },
     ]);
   // A span that reaches past the last part goes on into the one before.
-  assert.deepEqual(sentBack([written(a), written(b), cites("A", 25)]), [
+  assert.deepEqual(sentBack([textPart(a), textPart(b), cites("A", 25)]), [
     { type: "text", text: "Margins" },
     { type: "text", text: " fell, ", citations: A },
     { type: "text", text: b, citations: A },
   ]);
-  assert.deepEqual(sentBack([written(a + b), cites("A", 25)]), [
+  assert.deepEqual(sentBack([textPart(a + b), cites("A", 25)]), [
     { type: "text", text: "Margins" },
     { type: "text", text: " fell, " + b, citations: A },
   ]);
@@ -1724,9 +1724,9 @@ test("however the text before a source is cut into parts, every character is cit
   const whole = "abcdefg";
   for (const span of [undefined, 0, 1, 3, 6, 7, 8]) {
     const sources = [cites("A", span), cites("B", 2)];
-    const alike = citedBy(sentBack([written(whole), ...sources]));
+    const alike = citedBy(sentBack([textPart(whole), ...sources]));
     for (const pieces of cuts(whole)) {
-      const blocks = sentBack([...pieces.map(written), ...sources]);
+      const blocks = sentBack([...pieces.map(textPart), ...sources]);
       assert.deepEqual(citedBy(blocks), alike);
       assert.equal(blocks.map((block) => (block.type === "text" ? block.text : "")).join(""), whole);
     }
@@ -1734,7 +1734,7 @@ test("however the text before a source is cut into parts, every character is cit
 });
 
 test("sources in a row each keep their own span", () => {
-  const whole = written("Margins fell, mainly on freight.");
+  const whole = textPart("Margins fell, mainly on freight.");
   const [A, B] = [{ ...onPage, cited_text: "A" }, { ...onPage, cited_text: "B" }];
   assert.deepEqual(sentBack([whole, cites("A", 18), cites("B", 8)]), [
     { type: "text", text: "Margins fell, " },
@@ -1757,17 +1757,17 @@ test("the text a source goes on is read from the turn, not from what is sent", (
   ];
   // Another provider's source is not sent, and still ends the text before it.
   const elsewhere: SourcePart = { type: "source", url: "https://example.com" };
-  assert.deepEqual(sentBack([written(a), elsewhere, written(b), cites("A", 25)]), onlyB);
+  assert.deepEqual(sentBack([textPart(a), elsewhere, textPart(b), cites("A", 25)]), onlyB);
   // Reasoning is not sent either, and ends it too.
   const thought: ReasoningPart = { type: "reasoning", text: "hm" };
-  assert.deepEqual(sentBack([written(a), thought, written(b), cites("A")]), onlyB);
+  assert.deepEqual(sentBack([textPart(a), thought, textPart(b), cites("A")]), onlyB);
 });
 
 test("a cache breakpoint stays at the end of its part, whether a passage begins inside the part or runs across it", () => {
   const breakpoint = { cache_control: { type: "ephemeral" as const } };
-  const hinted = (t: string) => ({ ...written(t), settings: { anthropic: breakpoint } });
+  const hinted = (t: string) => ({ ...textPart(t), settings: { anthropic: breakpoint } });
   const A = [{ ...onPage, cited_text: "A" }];
-  assert.deepEqual(sentBack([hinted("Margins fell, "), written("mainly on freight."), cites("A", 25)]), [
+  assert.deepEqual(sentBack([hinted("Margins fell, "), textPart("mainly on freight."), cites("A", 25)]), [
     { type: "text", text: "Margins" },
     { type: "text", text: " fell, ", citations: A, ...breakpoint },
     { type: "text", text: "mainly on freight.", citations: A },
@@ -1795,7 +1795,7 @@ test("what the provider cites is what supported() reads, for every source of its
             ? cites(`at ${at}`)
             : kind === "two"
               ? cites(`at ${at}`, 2)
-              : written(kind),
+              : textPart(kind),
     );
     const blocks = sentBack(content);
     for (const [at, kind] of turn.entries())
@@ -1826,7 +1826,7 @@ const verdict = {
 const sentFor = async (schema: object) => {
   const sent: any[] = [];
   const claude = claudeWith(client(sent, says("{}")), options);
-  await collect(claude({ messages: [user("go")], shape: { schema } }));
+  await collect(claude({ messages: [user(textPart("go"))], shape: { schema } }));
   return sent[0].output_config.format.schema;
 };
 const strings = { type: "array", items: { type: "string" } };
@@ -1840,7 +1840,7 @@ test("a shape is asked for as Anthropic's output format, and the answer comes ba
     ...finish("end_turn"),
   ]);
   const claude = claudeWith(client(sent, inPieces, says("plain")), options);
-  const messages = [user("Is it safe?")];
+  const messages = [user(textPart("Is it safe?"))];
   const before = structuredClone(verdict.schema);
   const answer = parse(
     verdict.schema,
@@ -1871,7 +1871,7 @@ test("a shape shares output_config with the request's settings, and is used in p
     ...options,
     output_config: { effort: "low", format: elsewhere },
   });
-  const messages = [user("go")];
+  const messages = [user(textPart("go"))];
   await collect(claude({ messages, shape: verdict }));
   assert.deepEqual(sent[0].output_config, {
     effort: "low",
@@ -1891,7 +1891,7 @@ test("a request's settings for Anthropic are sent as they are, and nothing else 
   const sent: any[] = [];
   const claude = anthropic(client(sent, says("ok"), says("ok"), says("ok")));
   const request = {
-    messages: [user("go")],
+    messages: [user(textPart("go"))],
     settings: {
       anthropic: {
         model: "claude-haiku-5-5",
@@ -1938,7 +1938,7 @@ test("a request with no settings for Anthropic is refused here, and nothing is s
   ];
   for (const settings of without)
     await assert.rejects(
-      collect(loose({ messages: [user("hi")], settings })),
+      collect(loose({ messages: [user(textPart("hi"))], settings })),
       /^Error: anthropic: a request needs this provider's settings, in settings\.anthropic: /,
     );
   assert.equal(sent.length, 0);
@@ -1956,8 +1956,8 @@ test("settings cannot replace what the request is", async () => {
   };
   await collect(
     claude({
-      system: "Be brief.",
-      messages: [user("hi")],
+      system: [textPart("Be brief.")],
+      messages: [user(textPart("hi"))],
       tools: [weather],
       settings: { anthropic: replacing },
     }),
@@ -1971,7 +1971,7 @@ test("settings cannot replace what the request is", async () => {
   assert.equal(sent[0].stream, true);
   // A request with no system prompt and no tools still has none.
   await collect(
-    claude({ messages: [user("hi")], settings: { anthropic: replacing } }),
+    claude({ messages: [user(textPart("hi"))], settings: { anthropic: replacing } }),
   );
   assert.equal(sent[1].messages.length, 1);
   assert.equal("system" in sent[1], false);
@@ -1995,8 +1995,8 @@ test("settings filled in by a function of the program's own make a provider that
       inner: Provider<In, Out>,
     ): Provider<In, Out> =>
     (request) =>
-      inner({ ...request, system: "Be brief." });
-  await collect(brief(provider)({ messages: [user("hi")] }));
+      inner({ ...request, system: [textPart("Be brief.")] });
+  await collect(brief(provider)({ messages: [user(textPart("hi"))] }));
   assert.deepEqual(settingsSent(sent[0]), {
     ...opus,
     system: "Be brief.",
@@ -2005,7 +2005,7 @@ test("settings filled in by a function of the program's own make a provider that
   // A request that differs from the rest is the same value with one setting changed.
   await collect(
     claude({
-      messages: [user("hi")],
+      messages: [user(textPart("hi"))],
       settings: { anthropic: { ...opus, output_config: { effort: "low" } } },
     }),
   );
@@ -2130,7 +2130,7 @@ test("a shape holding an open object with no listed properties is refused, sayin
   const sent: any[] = [];
   const claude = claudeWith(client(sent, says("{}")), options);
   const asking = (schema: object) =>
-    collect(claude({ messages: [user("go")], shape: { schema } }));
+    collect(claude({ messages: [user(textPart("go"))], shape: { schema } }));
   await assert.rejects(
     asking({ type: "object" }),
     /^Error: anthropic: cannot ask for an object with no listed properties \(the whole answer\)$/,
@@ -2161,7 +2161,7 @@ test("a shaped answer that was cut off ends as any other turn does: it is the re
     ...finish("max_tokens"),
   ]);
   const claude = claudeWith(client([], cutOff, cutOff), options);
-  const request = { messages: [user("Is it safe?")], shape: verdict };
+  const request = { messages: [user(textPart("Is it safe?"))], shape: verdict };
   const [turn] = await collect(claude(request));
   assert.ok(turn?.from === "model" && turn.end === "length");
   assert.deepEqual(turn.content, [{ type: "text", text: '{"ok":tr' }]);
@@ -2178,7 +2178,7 @@ test("a shape and tools go in one request: the tools are called first, and the f
     ),
     options,
   );
-  const messages: AnthropicMessage[] = [user("Is it warm?")];
+  const messages: AnthropicMessage[] = [user(textPart("Is it warm?"))];
   for (;;) {
     messages.push(
       ...(await collect(
@@ -2228,7 +2228,7 @@ test("Anthropic's own tools go in its settings and are sent as they are, before 
   const claude = anthropic(
     client(sent, says("ok"), says("ok"), says("ok"), says("ok")),
   );
-  const messages = [user("hi")];
+  const messages = [user(textPart("hi"))];
   const settings = withTools(webSearch, codeExecution);
   await collect(claude({ messages, tools: [weather], settings }));
   assert.deepEqual(sent[0].tools, [
@@ -2263,7 +2263,7 @@ test("a tool of the request's own wins over one of Anthropic's with its name, an
   };
   await collect(
     claude({
-      messages: [user("hi")],
+      messages: [user(textPart("hi"))],
       tools: [mine],
       settings: withTools(webSearch, codeExecution),
     }),
@@ -2292,7 +2292,7 @@ test("a tool of your own in Anthropic's settings is refused, saying where it goe
     await assert.rejects(
       collect(
         loose({
-          messages: [user("hi")],
+          messages: [user(textPart("hi"))],
           settings: { anthropic: { ...options, tools } },
         }),
       ),
@@ -2302,7 +2302,7 @@ test("a tool of your own in Anthropic's settings is refused, saying where it goe
     await assert.rejects(
       collect(
         loose({
-          messages: [user("hi")],
+          messages: [user(textPart("hi"))],
           settings: { anthropic: { ...options, tools } },
         }),
       ),
@@ -2396,7 +2396,7 @@ test("what Anthropic's tools did arrives as native parts, in order, and goes bac
   );
   const settings = withTools(webSearch);
   const chunks: any[] = [];
-  for await (const chunk of claude({ messages: [user("rates?")], settings }))
+  for await (const chunk of claude({ messages: [user(textPart("rates?"))], settings }))
     chunks.push(chunk);
   // The call is told once it is whole, and never as a call for the caller to run.
   assert.deepEqual(chunks.slice(0, -1), [
@@ -2405,13 +2405,13 @@ test("what Anthropic's tools did arrives as native parts, in order, and goes bac
     { type: "text", text: "Rates doubled." },
     { ...webSource, span: "Rates doubled.".length },
   ]);
-  const messages: AnthropicMessage[] = [user("rates?")];
+  const messages: AnthropicMessage[] = [user(textPart("rates?"))];
   messages.push(...(await collect(claude({ messages, settings }))));
   // Nothing in the turn is the caller's to run or to answer.
   assert.deepEqual(pendingToolCalls(messages), []);
   const turn = messages.at(-1);
   assert.equal(turn?.from === "model" && turn.end, "stop");
-  messages.push(user("and now?"));
+  messages.push(user(textPart("and now?")));
   const echoed = [
     searched,
     found,
@@ -2447,7 +2447,7 @@ test("a failure of one of Anthropic's tools arrives in the turn, as what came of
   ]);
   const claude = anthropic(client([], failing));
   const [turn] = await collect(
-    claude({ messages: [user("rates?")], settings: withTools(webSearch) }),
+    claude({ messages: [user(textPart("rates?"))], settings: withTools(webSearch) }),
   );
   assert.ok(turn?.from === "model");
   assert.equal(turn.end, "stop");
@@ -2475,7 +2475,7 @@ test("a turn paused while Anthropic's tools run goes back as it is, and the answ
   ]);
   const claude = anthropic(client(sent, pausing, resuming));
   const settings = withTools(webSearch);
-  const messages: AnthropicMessage[] = [user("rates?")];
+  const messages: AnthropicMessage[] = [user(textPart("rates?"))];
   // The loop from the README: a paused turn asks for nothing, and is sent back.
   for (;;) {
     messages.push(...(await collect(claude({ messages, settings }))));
@@ -2519,7 +2519,7 @@ test("a call to a tool of Anthropic's that the caller runs is a call like any ot
   ]);
   const claude = anthropic(client(sent, callsBash, says("Two files.")));
   const settings = withTools(bash);
-  const messages: AnthropicMessage[] = [user("what is here?")];
+  const messages: AnthropicMessage[] = [user(textPart("what is here?"))];
   messages.push(...(await collect(claude({ messages, settings }))));
   const calls = pendingToolCalls(messages);
   assert.deepEqual(calls, [
@@ -2527,7 +2527,7 @@ test("a call to a tool of Anthropic's that the caller runs is a call like any ot
   ]);
   messages.push({
     from: "tool",
-    content: calls.map((call) => toolResult(call, "a.txt\nb.txt")),
+    content: calls.map((call) => toolResult(call, [textPart("a.txt\nb.txt")])),
   });
   messages.push(...(await collect(claude({ messages, settings }))));
   assert.deepEqual(sent[1].tools, [bash]);
@@ -2588,7 +2588,7 @@ test("a call to a toolset's member keeps the toolset's name, and it goes back on
     client(sent, callsMember("computer", "screenshot", {}), says("A blue square.")),
   );
   const settings = withTools(computer);
-  const messages: AnthropicMessage[] = [user("what is on the screen?")];
+  const messages: AnthropicMessage[] = [user(textPart("what is on the screen?"))];
   messages.push(...(await collect(claude({ messages, settings }))));
   const calls = pendingToolCalls(messages);
   assert.deepEqual(calls, [
@@ -2645,7 +2645,7 @@ test("a toolset's name is on a call and its result together, or on neither", asy
   // As a history comes back from storage: untyped. Anthropic refuses a name on
   // one of the two alone, so a call with no name it can read sends none on either.
   const stored: any[] = [
-    user("go"),
+    user(textPart("go")),
     {
       from: "model",
       end: "stop",
@@ -2693,7 +2693,7 @@ test("a toolset's name is on a call and its result together, or on neither", asy
 test("a result finds its call's toolset when the id was made acceptable, and when the result was filled in on the way out", async () => {
   const sent: any[] = [];
   const messages: AnthropicMessage[] = [
-    user("go"),
+    user(textPart("go")),
     {
       from: "model",
       end: "stop",
@@ -2743,13 +2743,13 @@ test("the browser's state goes in a result's settings: sent after the result's o
   const newTab = member("browser", "new_tab", "toolu_3");
   const opened = { tabs, state_changes: [{ type: "tab_opened" as const, tab_id: "t2" }] };
   const messages: AnthropicMessage[] = [
-    user("go to example.com, then say which tabs are open"),
+    user(textPart("go to example.com, then say which tabs are open")),
     { from: "model", end: "stop", content: [navigate, listTabs, newTab] },
     {
       from: "tool",
       content: [
         // Text and the state: the state comes last.
-        { ...toolResult(navigate, "Navigated."), settings: { anthropic: { browser_state: { tabs } } } },
+        { ...toolResult(navigate, [textPart("Navigated.")]), settings: { anthropic: { browser_state: { tabs } } } },
         // The state is all Anthropic takes for this member, so the content is empty.
         { ...toolResult(listTabs, []), settings: { anthropic: { browser_state: { tabs } } } },
         // Beside a cache breakpoint, and another provider's entry, which is not sent.
@@ -2796,13 +2796,13 @@ test("what the browser's state is cannot be set among its fields, and a result w
   const sent: any[] = [];
   const click = member("browser", "left_click", "toolu_1");
   const stored: any[] = [
-    user("go"),
+    user(textPart("go")),
     { from: "model", end: "stop", content: [click, { ...click, id: "toolu_2" }] },
     {
       from: "tool",
       content: [
-        { ...toolResult(click, "OK"), settings: { anthropic: { browser_state: { tabs, type: "text" } } } },
-        toolResult({ ...click, id: "toolu_2" }, "OK"),
+        { ...toolResult(click, [textPart("OK")]), settings: { anthropic: { browser_state: { tabs, type: "text" } } } },
+        toolResult({ ...click, id: "toolu_2" }, [textPart("OK")]),
       ],
     },
   ];
@@ -2989,7 +2989,7 @@ export const illegal = (
 test("thinking is told the moment it begins, before anything of it can be shown", async () => {
   const provider = claudeWith(client([], thinksThenSays("Blue.")), options);
   const chunks: object[] = [];
-  for await (const chunk of provider({ messages: [user("a colour?")] }))
+  for await (const chunk of provider({ messages: [user(textPart("a colour?"))] }))
     chunks.push(chunk);
   assert.deepEqual(chunks.slice(0, 3), [
     { type: "reasoning", text: "" },
@@ -3046,7 +3046,7 @@ test("thinking that Anthropic does not show is still told: a reasoning part with
   const types: string[] = [];
   const [turn] = await collect(
     (async function* () {
-      for await (const chunk of provider({ messages: [user("a colour?")] })) {
+      for await (const chunk of provider({ messages: [user(textPart("a colour?"))] })) {
         types.push(chunk.type);
         yield chunk;
       }
@@ -3079,8 +3079,8 @@ test("reasoning is never sent: with it in a history or taken out, the request is
     client(sent, thinksThenSays("Blue."), says("ok"), says("ok")),
     options,
   );
-  const messages: PortableMessage[] = [user("a colour?")];
-  messages.push(...(await collect(provider({ messages }))), user("another"));
+  const messages: PortableMessage[] = [user(textPart("a colour?"))];
+  messages.push(...(await collect(provider({ messages }))), user(textPart("another")));
   assert.ok(messages[1]?.content.some((part) => part.type === "reasoning"));
 
   const without = messages.map(
@@ -3110,7 +3110,7 @@ test("tool input is never sent: with it in a history or taken out, the request i
   const provider = claudeWith(client(sent, says("ok"), says("ok")), options);
   // A turn whose stream stopped while a call was being written, kept as it was.
   const messages: PortableMessage[] = [
-    user("the weather?"),
+    user(textPart("the weather?")),
     {
       from: "model",
       content: [
@@ -3123,7 +3123,7 @@ test("tool input is never sent: with it in a history or taken out, the request i
         },
       ],
     },
-    user("well?"),
+    user(textPart("well?")),
   ];
   const without = messages.map(
     (message): PortableMessage =>
@@ -3146,12 +3146,12 @@ test("a turn holding only reasoning is left out, not sent empty", async () => {
   const sent: any[] = [];
   const provider = claudeWith(client(sent, says("ok")), options);
   const messages: PortableMessage[] = [
-    user("a colour?"),
+    user(textPart("a colour?")),
     {
       from: "model",
       content: [{ type: "reasoning", text: "thinking it over" }],
     },
-    user("well?"),
+    user(textPart("well?")),
   ];
   await collect(provider({ messages }));
   assert.deepEqual(
@@ -3163,7 +3163,7 @@ test("a turn holding only reasoning is left out, not sent empty", async () => {
 // ── The provider's two halves ───────────────────────────────────────────────
 
 const asksWeather = {
-  messages: [user("weather?")],
+  messages: [user(textPart("weather?"))],
   tools: [weather],
   settings: { anthropic: options },
 } satisfies AnthropicRequest;
@@ -3311,11 +3311,11 @@ test("a provider of the caller's own, made from the two halves, keeps a response
     settings: { anthropic: options },
   });
 
-  const made = provider(request([user("hi")]));
+  const made = provider(request([user(textPart("hi"))]));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(sent.length, 0);
 
-  const messages: KeepingHeaders[] = [user("hi")];
+  const messages: KeepingHeaders[] = [user(textPart("hi"))];
   messages.push(...(await collect(provider(request(messages)))));
   const turn = messages[1];
   assert.ok(turn?.from === "model");
@@ -3328,7 +3328,7 @@ test("a provider of the caller's own, made from the two halves, keeps a response
   assert.equal(turn.id, "msg_1");
   // The turn is still plain JSON, and nothing kept on it is sent.
   assert.deepEqual(JSON.parse(JSON.stringify(messages)), messages);
-  messages.push(user("again"));
+  messages.push(user(textPart("again")));
   await collect(provider(request(messages)));
   assert.deepEqual(sent[1].messages[1], {
     role: "assistant",
@@ -3365,7 +3365,7 @@ test("a provider of the caller's own, made from the two halves, gives the SDK it
     },
   });
   const request: AnthropicRequest = {
-    messages: [user("hi")],
+    messages: [user(textPart("hi"))],
     settings: { anthropic: options },
   };
 
@@ -3427,7 +3427,7 @@ test("a provider of the caller's own takes the SDK's options from a field of its
   });
   const claude = takingOptions(sdk);
   const request: AnthropicRequest = {
-    messages: [user("hi")],
+    messages: [user(textPart("hi"))],
     settings: { anthropic: options },
   };
 
@@ -3519,7 +3519,7 @@ for (const name of ["bedrock", "bedrock mantle", "vertex", "foundry"] as const)
     })[name];
     const reply: readonly AnthropicMessage[] = await collect(
       anthropic(cloud)({
-        messages: [user("hi")],
+        messages: [user(textPart("hi"))],
         settings: {
           anthropic: { ...options, betas: ["context-management-2025-06-27"] },
         },
@@ -3559,7 +3559,7 @@ test("a client of your own is one too: anything with the SDK's one call", async 
   };
   assert.equal(
     await text(
-      anthropic(watched)({ messages: [user("hi")], settings: { anthropic: options } }),
+      anthropic(watched)({ messages: [user(textPart("hi"))], settings: { anthropic: options } }),
     ),
     "Hi.",
   );
@@ -3637,7 +3637,7 @@ const everything: AnthropicRequest = {
     },
   ],
   messages: [
-    user("what moved margins?", {
+    user(textPart("what moved margins?"), {
       ...file("application/pdf", new Uint8Array([1, 2, 3])),
       settings: { anthropic: { title: "Q3 report", citations: { enabled: true } } },
     }),
@@ -3659,7 +3659,7 @@ const everything: AnthropicRequest = {
       from: "tool",
       content: [
         {
-          ...toolResult(navigates, "Navigated."),
+          ...toolResult(navigates, [textPart("Navigated.")]),
           settings: { anthropic: { browser_state: { tabs } } },
         },
       ],
@@ -3707,7 +3707,7 @@ test("one history across Anthropic and a vendor whose API is alike: each gets it
     >,
     prompt: string,
   ) => {
-    messages.push(user(prompt));
+    messages.push(user(textPart(prompt)));
     messages.push(...(await collect(provider({ messages }))));
   };
   await hit(claude, "one");
@@ -3859,13 +3859,13 @@ test("under another name, settings addressed to Anthropic are not read, and an e
   ) => AsyncIterable<Part>;
   // Anthropic's settings name a model of Anthropic's. They are not sent on.
   await assert.rejects(
-    collect(loose({ messages: [user("hi")], settings: { anthropic: options } })),
+    collect(loose({ messages: [user(textPart("hi"))], settings: { anthropic: options } })),
     /^Error: deepseek: a request needs this provider's settings, in settings\.deepseek: /,
   );
   await assert.rejects(
     collect(
       loose({
-        messages: [user("hi")],
+        messages: [user(textPart("hi"))],
         settings: { deepseek: { ...theirOptions, tools: "web_search" } },
       }),
     ),
@@ -3897,7 +3897,7 @@ test("where the vendor's API is, is the client's to say: the request goes to its
   });
   const reply: readonly AnthropicMessage<"deepseek">[] = await collect(
     deepseek.provider(sdk)({
-      messages: [user("hi")],
+      messages: [user(textPart("hi"))],
       settings: { deepseek: theirOptions },
     }),
   );
@@ -4019,7 +4019,7 @@ test("a beta is named in the settings: the SDK sends it as a header, never in th
   const claude = anthropic(sdk);
   await text(
     claude({
-      messages: [user("hi")],
+      messages: [user(textPart("hi"))],
       tools: [weather],
       settings: { anthropic: connector },
     }),
@@ -4039,7 +4039,7 @@ test("a beta is named in the settings: the SDK sends it as a header, never in th
 
   // A request that names no beta sends no such header.
   await text(
-    claude({ messages: [user("hi")], settings: { anthropic: options } }),
+    claude({ messages: [user(textPart("hi"))], settings: { anthropic: options } }),
   );
   assert.equal(asked[1]?.beta, null);
 });
@@ -4109,7 +4109,7 @@ test("what an MCP server did arrives as native parts, each call with its whole i
   );
   const settings = { anthropic: connector };
   const chunks: any[] = [];
-  for await (const chunk of claude({ messages: [user("rain?")], settings }))
+  for await (const chunk of claude({ messages: [user(textPart("rain?"))], settings }))
     chunks.push(chunk);
   // The call's input is joined from its pieces. It is Anthropic's call, so
   // none of it is told as a call still being written.
@@ -4121,12 +4121,12 @@ test("what an MCP server did arrives as native parts, each call with its whole i
   ]);
   assert.equal(chunks.some(isToolInput), false);
 
-  const messages: AnthropicMessage[] = [user("rain?")];
+  const messages: AnthropicMessage[] = [user(textPart("rain?"))];
   messages.push(...(await collect(claude({ messages, settings }))));
   // Nothing in the turn is the caller's to run or to answer.
   assert.deepEqual(pendingToolCalls(messages), []);
   assert.deepEqual(JSON.parse(JSON.stringify(messages)), messages);
-  messages.push(user("and snow?"));
+  messages.push(user(textPart("and snow?")));
   await collect(claude({ messages, settings }));
   assert.deepEqual(sent[2].messages[1], {
     role: "assistant",
@@ -4163,7 +4163,7 @@ test("the reply to a compaction request is the summary alone: its turn ends as u
   const reply: AnthropicMessage[] = [
     ...(await collect(
       claude({
-        messages: [user("My favourite number is 41.")],
+        messages: [user(textPart("My favourite number is 41."))],
         settings: { anthropic: compacting },
       }),
     )),
@@ -4181,7 +4181,7 @@ test("the reply to a compaction request is the summary alone: its turn ends as u
   // The summary takes the place of the messages it stands for.
   const messages: AnthropicMessage[] = [
     ...reply,
-    user("What is my favourite number?"),
+    user(textPart("What is my favourite number?")),
   ];
   const settings = { anthropic: { ...options, betas: ["compact-2026-09-04"] } };
   assert.equal(await text(claude({ messages, settings })), "41");
@@ -4236,7 +4236,7 @@ test("what context management cleared, and each attempt a fallback made, are on 
   } satisfies AnthropicSettings;
   const reply: AnthropicMessage[] = [
     ...(await collect(
-      claude({ messages: [user("hi")], settings: { anthropic: managing } }),
+      claude({ messages: [user(textPart("hi"))], settings: { anthropic: managing } }),
     )),
   ];
   const [turn] = reply;

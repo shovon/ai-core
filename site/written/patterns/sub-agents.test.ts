@@ -8,6 +8,7 @@ import {
   isSchemaError,
   parse,
   text,
+  textPart,
   toolFailure,
   toolResult,
   user,
@@ -40,8 +41,8 @@ const leadWith = (model: Model, researcher: Model): Model => {
     try {
       const { task } = parse(researchTool.schema, call.input);
       // The researcher starts from the task alone, and is run to its end.
-      const asked = { messages: [user(task)], signal };
-      return toolResult(call, await text(researcher(asked)));
+      const asked = { messages: [user(textPart(task))], signal };
+      return toolResult(call, [textPart(await text(researcher(asked)))]);
     } catch (error) {
       if (isSchemaError(error)) throw error;
       signal?.throwIfAborted();
@@ -51,7 +52,9 @@ const leadWith = (model: Model, researcher: Model): Model => {
   return (request) =>
     loop({
       ...request,
-      system: "You are the lead. Hand out what has to be found out.",
+      system: [
+        textPart("You are the lead. Hand out what has to be found out."),
+      ],
       tools: [researchTool],
     });
 };
@@ -61,7 +64,7 @@ const leadWith = (model: Model, researcher: Model): Model => {
 const lead = leadWith(leadModel, researcherWith(researcherModel));
 
 let history: readonly AnyMessage[] = [
-  user("What are the capitals of Peru and France?"),
+  user(textPart("What are the capitals of Peru and France?")),
 ];
 for await (const chunk of lead({ messages: history })) {
   history = append(history, chunk);

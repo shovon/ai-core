@@ -3,26 +3,26 @@
 
 import assert from "node:assert/strict";
 // #region pipeline
-import { text, user } from "@ai-patterns/conversation";
-import { lastAsked, says, standIn, type Model } from "./stand-ins.ts";
+import { text, textPart, user } from "@ai-patterns/conversation";
+import { lastAsked, standIn, type Model } from "./stand-ins.ts";
 
 /** Two providers as one: the second is asked what the first answers. */
 const pipeline =
   (first: Model, second: Model): Model =>
   async function* ({ signal, ...request }) {
     const answer = await text(first({ ...request, signal }));
-    yield* second({ messages: [user(answer)], signal });
+    yield* second({ messages: [user(textPart(answer))], signal });
   };
 // #endregion pipeline
 
 // #region ask
 // Three stand-ins. Each says something about what it was asked.
-const writer = standIn(() => [says("it is lima")]);
-const checker = standIn((asked) => [says(`${lastAsked(asked)}, in peru`)]);
-const editor = standIn((asked) => [says(`${lastAsked(asked)}.`)]);
+const writer = standIn(() => [textPart("it is lima")]);
+const checker = standIn((asked) => [textPart(`${lastAsked(asked)}, in peru`)]);
+const editor = standIn((asked) => [textPart(`${lastAsked(asked)}.`)]);
 
 const two = pipeline(writer, editor);
-const question = { messages: [user("What is the capital of Peru?")] };
+const question = { messages: [user(textPart("What is the capital of Peru?"))] };
 
 assert.equal(await text(two(question)), "it is lima.");
 // #endregion ask
@@ -40,7 +40,7 @@ assert.equal(await text(paired(question)), await text(three(question)));
 
 // A stage that does not end on an answer stops the pipeline.
 const cut: Model = async function* () {
-  yield says("it is");
+  yield textPart("it is");
   yield { type: "end", reason: "length" };
 };
 await assert.rejects(text(pipeline(cut, editor)(question)), /stopped early/);

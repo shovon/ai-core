@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ToolCall } from "@ai-patterns/conversation";
+import { textPart, type ToolCall } from "@ai-patterns/conversation";
 import { cloudflareSearch } from "./cloudflare.ts";
 import { listed, webSearch, type Found, type Search } from "./web-search.ts";
 
@@ -28,18 +28,19 @@ test("the tool searches for what the model asked and hands back the results as a
     call({ query: "  cayley bacharach  " }),
   );
   assert.deepEqual(asked, ["cayley bacharach"]);
-  assert.equal(
-    result,
-    [
-      "1. Page 1",
-      "   https://example.com/1",
-      "   About 1.",
-      "",
-      "2. Page 2",
-      "   https://example.com/2",
-      "   About 2.",
-    ].join("\n"),
-  );
+  assert.deepEqual(result, [
+    textPart(
+      [
+        "1. Page 1",
+        "   https://example.com/1",
+        "   About 1.",
+        "",
+        "2. Page 2",
+        "   https://example.com/2",
+        "   About 2.",
+      ].join("\n"),
+    ),
+  ]);
 });
 
 test("no results is said plainly, not left empty", () => {

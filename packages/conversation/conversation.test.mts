@@ -23,6 +23,7 @@ import {
   supported,
   toolResult,
   text,
+  textPart,
   totalUsage,
   user,
   type AnyMessage,
@@ -87,7 +88,6 @@ const loop = async (
   }
 };
 
-const say = (t: string): TextPart => ({ type: "text", text: t });
 const call = (id: string, name: string, input: unknown = {}): ToolCall => ({
   type: "tool_call",
   id,
@@ -113,7 +113,7 @@ const run = (c: ToolCall): string => {
 };
 const respond = async (c: ToolCall): Promise<ToolResult> => {
   try {
-    return toolResult(c, run(c));
+    return toolResult(c, [textPart(run(c))]);
   } catch (error) {
     return toolFailure(c, error);
   }
@@ -131,15 +131,28 @@ const toronto = call("1", "get_weather", { city: "Toronto" });
 const answer: ToolResult = {
   type: "tool_result",
   id: "1",
-  content: [say("18C in Toronto")],
+  content: [textPart("18C in Toronto")],
 };
 
-test("user() makes a text message from a bare string; text() reads the answer", async () => {
-  const provider = scripted<TextPart>([say("hel"), say("lo"), stop]);
-  assert.equal(await text(provider({ messages: [user("hi")] })), "hello");
+test("user() makes a message of the parts it is given; text() reads the answer", async () => {
+  const provider = scripted<TextPart>([textPart("hel"), textPart("lo"), stop]);
+  assert.equal(
+    await text(provider({ messages: [user(textPart("hi"))] })),
+    "hello",
+  );
   assert.deepEqual(provider.seen[0], {
-    messages: [{ from: "user", content: [say("hi")] }],
+    messages: [{ from: "user", content: [{ type: "text", text: "hi" }] }],
   });
+});
+
+test("textPart() is the part written out, and user() holds its parts in the order given", () => {
+  assert.deepEqual(textPart("hi"), { type: "text", text: "hi" });
+  const page = file("text/plain", new URL("https://example.com/a.txt"));
+  assert.deepEqual(user(page, textPart("What does it say?")), {
+    from: "user",
+    content: [page, { type: "text", text: "What does it say?" }],
+  });
+  assert.deepEqual(user(), { from: "user", content: [] });
 });
 
 test("file() keeps bytes as base64 and a link as a string, so the part is plain JSON", () => {
@@ -169,24 +182,24 @@ test("file() keeps bytes as base64 and a link as a string, so the part is plain 
 test("a model may make a file: it arrives whole, stays where it was said, and is part of a portable history", async () => {
   const drawn = file("image/png", new Uint8Array([1, 2, 3]));
   const reply = await collect(
-    played(say("Here "), say("it is."), drawn, say("Like it?"), stop),
+    played(textPart("Here "), textPart("it is."), drawn, textPart("Like it?"), stop),
   );
   // Text joins on either side of it, never across it.
   assert.deepEqual(reply, [
     {
       from: "model",
-      content: [say("Here it is."), drawn, say("Like it?")],
+      content: [textPart("Here it is."), drawn, textPart("Like it?")],
       end: "stop",
     },
   ]);
   // It is no part of the answer's text, and asks for nothing.
   assert.equal(
-    await text(played(say("Here it is."), drawn, say("Like it?"), stop)),
+    await text(played(textPart("Here it is."), drawn, textPart("Like it?"), stop)),
     "Here it is.Like it?",
   );
   assert.deepEqual(pendingToolCalls(reply), []);
   // Any provider can be handed the history, and it is plain JSON.
-  const history: PortableMessage[] = [user("draw a cat"), ...reply];
+  const history: PortableMessage[] = [user(textPart("draw a cat")), ...reply];
   assert.deepEqual(JSON.parse(JSON.stringify(history)), history);
 });
 
@@ -229,7 +242,7 @@ test("a file given by link can be fetched by the caller and given as its bytes, 
     settings: { acme: { title: "Q3 report" } },
   };
   const already = file("image/png", new Uint8Array([9]));
-  const message = await inlined(user(linked, already, "Summarise."), get);
+  const message = await inlined(user(linked, already, textPart("Summarise.")), get);
   // The link is gone and the bytes are there; the rest of the part, a hint included, is as it was.
   assert.deepEqual(message, {
     from: "user",
@@ -241,7 +254,7 @@ test("a file given by link can be fetched by the caller and given as its bytes, 
         settings: { acme: { title: "Q3 report" } },
       },
       already,
-      say("Summarise."),
+      textPart("Summarise."),
     ],
   });
   // Only the linked file was fetched, and the message is still plain JSON.
@@ -266,13 +279,13 @@ test("a source follows the text it supports, and its span keeps it to its own pa
     url: "https://example.com/rates",
   };
   const chunks = [
-    say("Margins fell, "),
-    say("mainly on "),
-    say("freight."),
+    textPart("Margins fell, "),
+    textPart("mainly on "),
+    textPart("freight."),
     freight,
     rates,
-    say(" Pricing "),
-    say("was flat."),
+    textPart(" Pricing "),
+    textPart("was flat."),
     stop,
   ];
   const reply = await collect(played(...chunks));
@@ -281,10 +294,10 @@ test("a source follows the text it supports, and its span keeps it to its own pa
     {
       from: "model",
       content: [
-        say("Margins fell, mainly on freight."),
+        textPart("Margins fell, mainly on freight."),
         freight,
         rates,
-        say(" Pricing was flat."),
+        textPart(" Pricing was flat."),
       ],
       end: "stop",
     },
@@ -302,9 +315,9 @@ test("a source follows the text it supports, and its span keeps it to its own pa
     "Margins fell, mainly on freight. Pricing was flat.",
   );
   assert.deepEqual(pendingToolCalls(reply), []);
-  assert.ok(isSource(freight) && !isSource(say("x")) && !isText(freight));
+  assert.ok(isSource(freight) && !isSource(textPart("x")) && !isText(freight));
   // Any provider can be handed the history, and it is plain JSON.
-  const history: PortableMessage[] = [user("margins?"), ...reply];
+  const history: PortableMessage[] = [user(textPart("margins?")), ...reply];
   assert.deepEqual(JSON.parse(JSON.stringify(history)), history);
 });
 
@@ -339,33 +352,33 @@ test("supported() reads the text a source supports: the end of the text directly
     [0, whole],
     [99, whole],
   ] as const) {
-    assert.equal(supported([say(whole), from(span)], 1), text);
-    assert.equal(supported([say(a), say(b), from(span)], 2), text);
+    assert.equal(supported([textPart(whole), from(span)], 1), text);
+    assert.equal(supported([textPart(a), textPart(b), from(span)], 2), text);
   }
   // Sources in a row share the text, each by its own span.
-  assert.deepEqual(supportedBy([say(whole), from(18), from(8), from()]), [
+  assert.deepEqual(supportedBy([textPart(whole), from(18), from(8), from()]), [
     b,
     "freight.",
     whole,
   ]);
   // Text after a source begins anew: a later source does not reach back past an earlier one.
-  assert.deepEqual(supportedBy([say(a), from(), say(b), from(25)]), [a, b]);
+  assert.deepEqual(supportedBy([textPart(a), from(), textPart(b), from(25)]), [a, b]);
   // A part that is not text ends it, whether or not a provider would send that part.
-  assert.deepEqual(supportedBy([say(a), thought, say(b), from(25)]), [b]);
+  assert.deepEqual(supportedBy([textPart(a), thought, textPart(b), from(25)]), [b]);
   // With no text directly before it, a source supports nothing. Neither does what is not a source.
   assert.equal(supported([from()], 0), "");
-  assert.equal(supported([say(a), thought, from()], 2), "");
-  assert.equal(supported([say(a), say(b)], 1), "");
-  assert.equal(supported([say(a)], 5), "");
+  assert.equal(supported([textPart(a), thought, from()], 2), "");
+  assert.equal(supported([textPart(a), textPart(b)], 1), "");
+  assert.equal(supported([textPart(a)], 5), "");
 });
 
 test("supported() keeps a law: however the text before a source is cut into parts, it supports the same text", () => {
   const whole = "abcdefg";
   for (const span of [undefined, 0, 1, 3, 6, 7, 8]) {
-    const [text] = supportedBy([say(whole), from(span)]);
+    const [text] = supportedBy([textPart(whole), from(span)]);
     for (const pieces of cuts(whole))
       assert.deepEqual(
-        supportedBy([...pieces.map(say), from(span), from(2)]),
+        supportedBy([...pieces.map(textPart), from(span), from(2)]),
         [text, "fg"],
       );
   }
@@ -374,7 +387,7 @@ test("supported() keeps a law: however the text before a source is cut into part
 
 test("leaving a part out of a turn before the fold, or after it, comes to the same text for every source", () => {
   // Every stream of up to five chunks drawn from these, with the reasoning left out one way and the other.
-  const kinds: Part[] = [say("ab"), say("c"), thought, from(), from(2)];
+  const kinds: Part[] = [textPart("ab"), textPart("c"), thought, from(), from(2)];
   const streams = (length: number): Part[][] =>
     length === 0
       ? [[]]
@@ -395,32 +408,32 @@ test("leaving a part out of a turn before the fold, or after it, comes to the sa
       supportedBy(fold(chunks.filter(kept))),
     );
   // The two are not the same turn: only what a source supports in them is.
-  const chunks = [say("ab"), thought, say("c"), from()];
-  assert.deepEqual(fold(chunks).filter(kept), [say("ab"), say("c"), from()]);
-  assert.deepEqual(fold(chunks.filter(kept)), [say("abc"), from()]);
+  const chunks = [textPart("ab"), thought, textPart("c"), from()];
+  assert.deepEqual(fold(chunks).filter(kept), [textPart("ab"), textPart("c"), from()]);
+  assert.deepEqual(fold(chunks.filter(kept)), [textPart("abc"), from()]);
 });
 
 test("append() is pure and builds turns: parts join, End finishes, results group", () => {
   const empty: Reply<TextPart | ToolCall> = [];
   const chunks = [
-    say("Chec"),
-    say("king."),
+    textPart("Chec"),
+    textPart("king."),
     toronto,
     stop,
     answer,
-    say("It is 18C."),
+    textPart("It is 18C."),
     stop,
   ];
   const reply = chunks.reduce(append<TextPart | ToolCall>, empty);
   assert.deepEqual(reply, [
-    { from: "model", content: [say("Checking."), toronto], end: "stop" },
+    { from: "model", content: [textPart("Checking."), toronto], end: "stop" },
     { from: "tool", content: [answer] },
-    { from: "model", content: [say("It is 18C.")], end: "stop" },
+    { from: "model", content: [textPart("It is 18C.")], end: "stop" },
   ]);
   assert.deepEqual(empty, []);
   // While a turn is still arriving it has no `end`.
-  assert.deepEqual(append(empty, say("so far")), [
-    { from: "model", content: [say("so far")] },
+  assert.deepEqual(append(empty, textPart("so far")), [
+    { from: "model", content: [textPart("so far")] },
   ]);
   // A turn with no content is still a turn.
   assert.deepEqual(append(empty, cut), [
@@ -433,19 +446,19 @@ test("append() adds to a whole history as it does to a reply: only the last mess
   type Kept = Message<TextPart, Out>;
   const paris = call("2", "get_weather", { city: "Paris" });
   const before: readonly Kept[] = [
-    user("Weather?"),
-    { from: "model", content: [say("Earlier.")], end: "stop" },
-    user("And now?"),
+    user(textPart("Weather?")),
+    { from: "model", content: [textPart("Earlier.")], end: "stop" },
+    user(textPart("And now?")),
   ];
   const chunks = [
-    say("Chec"),
-    say("king."),
+    textPart("Chec"),
+    textPart("king."),
     toronto,
     paris,
     stop,
     answer,
-    toolResult(paris, "21C"),
-    say("It is 18C."),
+    toolResult(paris, [textPart("21C")]),
+    textPart("It is 18C."),
     stop,
   ];
   // A law: whatever comes before the messages a chunk is added to changes nothing.
@@ -459,9 +472,9 @@ test("append() adds to a whole history as it does to a reply: only the last mess
     }
   }
   // After a user message a part begins a turn, and a result a tool message.
-  assert.deepEqual(append(before, say("Hi")), [
+  assert.deepEqual(append(before, textPart("Hi")), [
     ...before,
-    { from: "model", content: [say("Hi")] },
+    { from: "model", content: [textPart("Hi")] },
   ]);
   assert.deepEqual(append(before, answer), [
     ...before,
@@ -476,12 +489,12 @@ test("append() adds to a whole history as it does to a reply: only the last mess
     details: { mine: { allowed: true } },
   };
   const history: readonly Kept[] = [...before, asked, given];
-  const results = pendingToolCalls(history).map((c) => toolResult(c, "21C"));
+  const results = pendingToolCalls(history).map((c) => toolResult(c, [textPart("21C")]));
   const answered: readonly Kept[] = results.reduce(append, history);
   assert.deepEqual(answered, [
     ...before,
     asked,
-    { ...given, content: [answer, toolResult(paris, "21C")] },
+    { ...given, content: [answer, toolResult(paris, [textPart("21C")])] },
   ]);
   assert.deepEqual(pendingToolCalls(answered), []);
   // Pure: the history and its tool message are as they were, and no results is no change.
@@ -490,16 +503,16 @@ test("append() adds to a whole history as it does to a reply: only the last mess
   assert.equal(pendingToolCalls(answered).reduce(append, answered), answered);
   // With no tool message there yet, the results begin one.
   assert.deepEqual(
-    [answer, toolResult(paris, "21C")].reduce(append, [...before, asked]),
+    [answer, toolResult(paris, [textPart("21C")])].reduce(append, [...before, asked]),
     [
       ...before,
       asked,
-      { from: "tool", content: [answer, toolResult(paris, "21C")] },
+      { from: "tool", content: [answer, toolResult(paris, [textPart("21C")])] },
     ],
   );
   // What answerToolCalls() makes up goes to the same place, the same way.
   assert.deepEqual(
-    answerToolCalls(history, (c) => toolResult(c, "21C")),
+    answerToolCalls(history, (c) => toolResult(c, [textPart("21C")])),
     answered,
   );
   // The types follow: a reply that holds only text does not take back a turn with a call in it.
@@ -532,9 +545,9 @@ test("append() keeps all an End carries on the turn: the reason as `end`, and th
     model: "model-2026-01-01",
     details: { acme: { request: "req_9", stopped_on: "END" } },
   };
-  const reply = [say("Blue."), told].reduce(append<TextPart>, empty);
+  const reply = [textPart("Blue."), told].reduce(append<TextPart>, empty);
   assert.deepEqual(reply, [
-    { from: "model", content: [say("Blue.")], end: "stop", ...said },
+    { from: "model", content: [textPart("Blue.")], end: "stop", ...said },
   ]);
   // The shared two are there to read by name.
   const [turn] = reply;
@@ -560,18 +573,18 @@ test("what an End carries is for reading: collect() keeps it, and text() and tot
     id: "resp_1",
     model: "model-2026-01-01",
   };
-  const reply = await collect(played(say("Blue."), told));
+  const reply = await collect(played(textPart("Blue."), told));
   assert.deepEqual(reply, [
     {
       from: "model",
-      content: [say("Blue.")],
+      content: [textPart("Blue.")],
       end: "stop",
       usage: { input: 3, output: 5 },
       id: "resp_1",
       model: "model-2026-01-01",
     },
   ]);
-  assert.equal(await text(played(say("Blue."), told)), "Blue.");
+  assert.equal(await text(played(textPart("Blue."), told)), "Blue.");
   assert.deepEqual(totalUsage(reply), {
     input: 3,
     output: 5,
@@ -591,11 +604,11 @@ test("what pieces carry for providers joins with them: the entries of both, and 
   // part is cut, the turn comes out as if it had arrived whole.
   const whole = fold({ type: "text", text: "Blue.", details: signed }, stop);
   assert.deepEqual(
-    fold({ type: "text", text: "Bl", details: signed }, say("ue."), stop),
+    fold({ type: "text", text: "Bl", details: signed }, textPart("ue."), stop),
     whole,
   );
   assert.deepEqual(
-    fold(say("Bl"), { type: "text", text: "ue.", details: signed }, stop),
+    fold(textPart("Bl"), { type: "text", text: "ue.", details: signed }, stop),
     whole,
   );
 
@@ -621,7 +634,7 @@ test("what pieces carry for providers joins with them: the entries of both, and 
   ]);
 
   // Pieces that carry nothing gain nothing.
-  assert.deepEqual(fold(say("a"), say("b"), stop)[0]?.content, [say("ab")]);
+  assert.deepEqual(fold(textPart("a"), textPart("b"), stop)[0]?.content, [textPart("ab")]);
 
   // A call carries its own, and nothing of what the pieces of its input did.
   const [called] = fold(
@@ -644,10 +657,10 @@ test("reasoning arrives in pieces and joins as text does, and the two never join
     thinks("Let me "),
     thinks("see."),
     sealed,
-    say("Bl"),
-    say("ue."),
+    textPart("Bl"),
+    textPart("ue."),
     thinks("More."),
-    say("Or red."),
+    textPart("Or red."),
     stop,
   ].reduce(append<TextPart | ReasoningPart | NativePart>, empty);
   assert.deepEqual(reply, [
@@ -656,9 +669,9 @@ test("reasoning arrives in pieces and joins as text does, and the two never join
       content: [
         thinks("Let me see."),
         sealed,
-        say("Blue."),
+        textPart("Blue."),
         thinks("More."),
-        say("Or red."),
+        textPart("Or red."),
       ],
       end: "stop",
     },
@@ -668,7 +681,7 @@ test("reasoning arrives in pieces and joins as text does, and the two never join
     { from: "model", content: [thinks("")] },
   ]);
   assert.ok(
-    isReasoning(thinks("x")) && !isReasoning(say("x")) && !isText(thinks("x")),
+    isReasoning(thinks("x")) && !isReasoning(textPart("x")) && !isText(thinks("x")),
   );
 });
 
@@ -683,7 +696,7 @@ test("tool input arrives in pieces and joins by call, and the whole call takes i
   const empty: Reply<TextPart | ToolInputPart | ToolCall> = [];
   const add = append<TextPart | ToolInputPart | ToolCall>;
   const pieces = [
-    say("Checking."),
+    textPart("Checking."),
     writes("1", "get_weather", ""),
     writes("1", "get_weather", '{"city":'),
     writes("1", "get_weather", '"Toronto"}'),
@@ -694,7 +707,7 @@ test("tool input arrives in pieces and joins by call, and the whole call takes i
     {
       from: "model",
       content: [
-        say("Checking."),
+        textPart("Checking."),
         writes("1", "get_weather", '{"city":"Toronto"}'),
       ],
     },
@@ -706,7 +719,7 @@ test("tool input arrives in pieces and joins by call, and the whole call takes i
   // Told of or not, a call's input leaves the same reply.
   assert.deepEqual(
     [toronto, stop].reduce(add, writing),
-    [say("Checking."), toronto, stop].reduce(add, empty),
+    [textPart("Checking."), toronto, stop].reduce(add, empty),
   );
   assert.deepEqual(empty, []);
   assert.ok(
@@ -732,27 +745,27 @@ test("tool input joins only its own call's, and gives way only to its own call, 
     toronto,
   ]);
   // Nor does a call with something between it and its input.
-  assert.deepEqual(content(writes("1", "a", "{}"), say("So."), toronto), [
+  assert.deepEqual(content(writes("1", "a", "{}"), textPart("So."), toronto), [
     writes("1", "a", "{}"),
-    say("So."),
+    textPart("So."),
     toronto,
   ]);
   // Text never joins tool input, nor tool input text.
-  assert.deepEqual(content(say("{"), writes("1", "a", "}"), say("!")), [
-    say("{"),
+  assert.deepEqual(content(textPart("{"), writes("1", "a", "}"), textPart("!")), [
+    textPart("{"),
     writes("1", "a", "}"),
-    say("!"),
+    textPart("!"),
   ]);
 });
 
 test("tool input whose call never arrived is kept for showing: it is no answer and asks for nothing", async () => {
   const half = writes("1", "get_weather", '{"city":"Tor');
-  const reply = await collect(played(say("Checking."), half, stop));
+  const reply = await collect(played(textPart("Checking."), half, stop));
   assert.deepEqual(reply, [
-    { from: "model", content: [say("Checking."), half], end: "stop" },
+    { from: "model", content: [textPart("Checking."), half], end: "stop" },
   ]);
   assert.deepEqual(pendingToolCalls(reply), []);
-  assert.equal(await text(played(say("Checking."), half, stop)), "Checking.");
+  assert.equal(await text(played(textPart("Checking."), half, stop)), "Checking.");
   // It is part of a history any provider can be handed.
   const kept: PortableMessage = { from: "model", content: [half] };
   assert.deepEqual(JSON.parse(JSON.stringify(kept)), kept);
@@ -781,23 +794,23 @@ const withAudio: Join<TextPart | Audio> = (parts, part) => {
 
 test("append() is appending(join) and collect() is collecting(join): the rule is the only difference", async () => {
   const chunks = [
-    say("Check"),
-    say("ing."),
+    textPart("Check"),
+    textPart("ing."),
     writes("1", "get_weather", '{"city":'),
     writes("1", "get_weather", '"Toronto"}'),
     toronto,
     stop,
     answer,
-    say("Sunny."),
+    textPart("Sunny."),
     stop,
   ];
   type Out = TextPart | ToolInputPart | ToolCall;
   const empty: Reply<Out> = [];
   const reply = chunks.reduce(append<Out>, empty);
   assert.deepEqual(reply, [
-    { from: "model", content: [say("Checking."), toronto], end: "stop" },
+    { from: "model", content: [textPart("Checking."), toronto], end: "stop" },
     { from: "tool", content: [answer] },
-    { from: "model", content: [say("Sunny.")], end: "stop" },
+    { from: "model", content: [textPart("Sunny.")], end: "stop" },
   ]);
   assert.deepEqual(chunks.reduce(appending<Out>(join), empty), reply);
   assert.deepEqual(await collecting(join)(played(...chunks)), reply);
@@ -807,18 +820,18 @@ test("append() is appending(join) and collect() is collecting(join): the rule is
 test("a kind of part of your own arrives in pieces by a rule of your own", async () => {
   const empty: Reply<TextPart | Audio> = [];
   const chunks = [
-    say("Listen"),
-    say("."),
+    textPart("Listen"),
+    textPart("."),
     sound("AAAA"),
     sound("BBBB"),
     sound("CC=="),
-    say("Done."),
+    textPart("Done."),
     stop,
   ];
   const heard = [
     {
       from: "model",
-      content: [say("Listen."), sound("AAAA", "BBBB", "CC=="), say("Done.")],
+      content: [textPart("Listen."), sound("AAAA", "BBBB", "CC=="), textPart("Done.")],
       end: "stop",
     },
   ];
@@ -830,11 +843,11 @@ test("a kind of part of your own arrives in pieces by a rule of your own", async
     {
       from: "model",
       content: [
-        say("Listen."),
+        textPart("Listen."),
         sound("AAAA"),
         sound("BBBB"),
         sound("CC=="),
-        say("Done."),
+        textPart("Done."),
       ],
       end: "stop",
     },
@@ -859,7 +872,7 @@ test("a rule keeps one law: however a part is cut into pieces, the turn comes ou
   const told = append<TextPart | ReasoningPart | ToolInputPart>;
   const none: Reply<TextPart | ReasoningPart | ToolInputPart> = [];
   const thinks = (t: string): ReasoningPart => ({ type: "reasoning", text: t });
-  for (const piece of [say, thinks, (t: string) => writes("1", "a", t)])
+  for (const piece of [textPart, thinks, (t: string) => writes("1", "a", t)])
     assert.deepEqual(
       [piece("ab"), piece("cd")].reduce(told, none),
       [piece("abcd")].reduce(told, none),
@@ -906,20 +919,20 @@ test("appending() takes every part of a turn through the rule, the first one too
     return join(parts, part);
   };
   const empty: Reply<TextPart> = [];
-  const reply = [say("a"), say("b"), stop, answer, say("c"), stop].reduce(
+  const reply = [textPart("a"), textPart("b"), stop, answer, textPart("c"), stop].reduce(
     appending(watched),
     empty,
   );
   // Neither an End nor a tool result is the rule's to join, and each turn starts from no parts.
   assert.deepEqual(seen, [
-    [[], say("a")],
-    [[say("a")], say("b")],
-    [[], say("c")],
+    [[], textPart("a")],
+    [[textPart("a")], textPart("b")],
+    [[], textPart("c")],
   ]);
   assert.deepEqual(reply, [
-    { from: "model", content: [say("ab")], end: "stop" },
+    { from: "model", content: [textPart("ab")], end: "stop" },
     { from: "tool", content: [answer] },
-    { from: "model", content: [say("c")], end: "stop" },
+    { from: "model", content: [textPart("c")], end: "stop" },
   ]);
 });
 
@@ -939,7 +952,7 @@ test("text() is the answer alone: reasoning is no part of it", async () => {
     type: "reasoning",
     text: "The sky, perhaps. ",
   };
-  assert.equal(await text(played(thinks, say("Blue."), stop)), "Blue.");
+  assert.equal(await text(played(thinks, textPart("Blue."), stop)), "Blue.");
 });
 
 test("collect() keeps a provider's native parts typed and records why each turn ended", async () => {
@@ -950,13 +963,13 @@ test("collect() keeps a provider's native parts typed and records why each turn 
     value: { points: [1, 2] },
   };
   const [turn] = await collect(
-    scripted<TextPart | Chart>([say("a"), say("b"), chart, cut])({
+    scripted<TextPart | Chart>([textPart("a"), textPart("b"), chart, cut])({
       messages: [],
     }),
   );
   assert.deepEqual(turn, {
     from: "model",
-    content: [say("ab"), chart],
+    content: [textPart("ab"), chart],
     end: "length",
   });
   const points = turn!.content.flatMap((part) =>
@@ -967,7 +980,7 @@ test("collect() keeps a provider's native parts typed and records why each turn 
 
 test("a stream that stops mid-turn, or says nothing at all, is a provider bug", async () => {
   await assert.rejects(
-    collect(scripted([say("oops")])({ messages: [] })),
+    collect(scripted([textPart("oops")])({ messages: [] })),
     /without an end/,
   );
   await assert.rejects(
@@ -978,7 +991,7 @@ test("a stream that stops mid-turn, or says nothing at all, is a provider bug", 
 
 test("text() throws on a truncated answer", async () => {
   await assert.rejects(
-    text(scripted([say("half"), cut])({ messages: [] })),
+    text(scripted([textPart("half"), cut])({ messages: [] })),
     /length/,
   );
 });
@@ -986,7 +999,7 @@ test("text() throws on a truncated answer", async () => {
 test("pendingToolCalls() is the calls in a final, finished model turn, and nothing else", () => {
   const asked: ModelMessage<TextPart | ToolCall> = {
     from: "model",
-    content: [say("hm"), toronto],
+    content: [textPart("hm"), toronto],
     end: "stop",
   };
   assert.deepEqual(pendingToolCalls([asked]), [toronto]);
@@ -1007,12 +1020,12 @@ test("pendingToolCalls() leaves out a call that has its result in the tool messa
   const lima = call("3", "get_weather", { city: "Lima" });
   const asked: ModelMessage<TextPart | ToolCall> = {
     from: "model",
-    content: [toronto, say("and"), paris, lima],
+    content: [toronto, textPart("and"), paris, lima],
     end: "stop",
   };
   const given = (...calls: ToolCall[]): ToolMessage => ({
     from: "tool",
-    content: calls.map((c) => toolResult(c, "18C")),
+    content: calls.map((c) => toolResult(c, [textPart("18C")])),
   });
   // Some answered: the rest, in the order they were called.
   assert.deepEqual(pendingToolCalls([asked, given(paris)]), [toronto, lima]);
@@ -1042,7 +1055,7 @@ test("pendingToolCalls() leaves out a call that has its result in the tool messa
   );
   // A result counts only directly after the turn, where a provider looks for it.
   assert.deepEqual(pendingToolCalls([asked, given(paris), given(lima)]), []);
-  assert.deepEqual(pendingToolCalls([user("hi"), given(toronto)]), []);
+  assert.deepEqual(pendingToolCalls([user(textPart("hi")), given(toronto)]), []);
   assert.deepEqual(pendingToolCalls([given(toronto)]), []);
 });
 
@@ -1053,15 +1066,15 @@ test("pendingToolCalls(): answer what is waiting and nothing is; it is what answ
     content: calls,
     end: "stop",
   };
-  const missing = (c: ToolCall) => toolResult(c, "never answered");
+  const missing = (c: ToolCall) => toolResult(c, [textPart("never answered")]);
   // Every way of having answered some of the three calls already.
   for (let some = 0; some < 2 ** calls.length; some++) {
     const done = calls
       .filter((_, i) => some & (1 << i))
-      .map((c) => toolResult(c, "18C"));
+      .map((c) => toolResult(c, [textPart("18C")]));
     const histories: Message<TextPart, ToolCall>[][] = [
-      [user("go"), asked, { from: "tool", content: done }],
-      ...(done.length === 0 ? [[user("go"), asked]] : []),
+      [user(textPart("go")), asked, { from: "tool", content: done }],
+      ...(done.length === 0 ? [[user(textPart("go")), asked]] : []),
     ];
     for (const history of histories) {
       const waiting = pendingToolCalls(history);
@@ -1070,9 +1083,9 @@ test("pendingToolCalls(): answer what is waiting and nothing is; it is what answ
         calls.map((c) => c.id).filter((id) => !done.some((r) => r.id === id)),
       );
       // The results go beside those already there, and then nothing is waiting.
-      const results = [...done, ...waiting.map((c) => toolResult(c, "20C"))];
+      const results = [...done, ...waiting.map((c) => toolResult(c, [textPart("20C")]))];
       const answered = [
-        user("go"),
+        user(textPart("go")),
         asked,
         { from: "tool" as const, content: results },
       ];
@@ -1080,7 +1093,7 @@ test("pendingToolCalls(): answer what is waiting and nothing is; it is what answ
       // Adding each result with append() is that history, when there is a result to add.
       if (waiting.length > 0)
         assert.deepEqual(
-          waiting.map((c) => toolResult(c, "20C")).reduce(append, history),
+          waiting.map((c) => toolResult(c, [textPart("20C")])).reduce(append, history),
           answered,
         );
       assert.equal(answerToolCalls(answered, missing), answered);
@@ -1103,9 +1116,9 @@ test("a hand-written loop decides what happens to each call", async () => {
       call("2", "get_weather", { city: "Toronto" }),
       stop,
     ],
-    [say("Done."), stop],
+    [textPart("Done."), stop],
   );
-  const messages: Message<TextPart, TextPart | ToolCall>[] = [user("go")];
+  const messages: Message<TextPart, TextPart | ToolCall>[] = [user(textPart("go"))];
   for (;;) {
     messages.push(...(await collect(provider({ messages, tools: [weather] }))));
     const last = messages.at(-1);
@@ -1116,7 +1129,7 @@ test("a hand-written loop decides what happens to each call", async () => {
     for (const c of calls)
       results.push(
         c.name === "delete_files"
-          ? toolResult(c, "Denied.", { error: true })
+          ? toolResult(c, [textPart("Denied.")], { error: true })
           : await respond(c),
       );
     messages.push({ from: "tool", content: results });
@@ -1126,8 +1139,8 @@ test("a hand-written loop decides what happens to each call", async () => {
     ["user", "model", "tool", "model"],
   );
   assert.deepEqual(messages[2]!.content, [
-    { type: "tool_result", id: "1", content: [say("Denied.")], error: true },
-    { type: "tool_result", id: "2", content: [say("18C in Toronto")] },
+    { type: "tool_result", id: "1", content: [textPart("Denied.")], error: true },
+    { type: "tool_result", id: "2", content: [textPart("18C in Toronto")] },
   ]);
 });
 
@@ -1145,17 +1158,17 @@ const forecast = {
 test("Runs: what each tool does is a table kept apart from the tools, and a call finds its function by name", async () => {
   const tools = [weather, forecast];
   const runs: Runs<typeof tools> = {
-    get_weather: ({ city }) => `18C in ${city}`,
-    get_forecast: async ({ city, days }) => `Rain in ${city} in ${days} days`,
+    get_weather: async ({ city }) => [textPart(`18C in ${city}`)],
+    get_forecast: async ({ city, days }) => [
+      textPart(`Rain in ${city} in ${days} days`),
+    ],
   };
   // The caller's own: the function for a call, given the call's input once it is checked.
   const run = (c: ToolCall) => {
     const tool = tools.find((known) => known.name === c.name);
     if (!tool) throw new Error(`unknown tool: ${c.name}`);
     // The one line taken on trust: the tool and the function found by one name belong together.
-    const does = runs[tool.name] as (
-      input: unknown,
-    ) => Promise<Output> | Output;
+    const does = runs[tool.name] as (input: unknown) => Promise<Output>;
     return does(parse(tool.schema, c.input));
   };
   const respond = async (c: ToolCall): Promise<ToolResult> => {
@@ -1173,9 +1186,9 @@ test("Runs: what each tool does is a table kept apart from the tools, and a call
       call("4", "delete_files"),
       stop,
     ],
-    [say("Done."), stop],
+    [textPart("Done."), stop],
   );
-  const messages: AnyMessage[] = [user("go")];
+  const messages: AnyMessage[] = [user(textPart("go"))];
   for (;;) {
     messages.push(...(await collect(provider({ messages, tools }))));
     const calls = pendingToolCalls(messages);
@@ -1186,18 +1199,18 @@ test("Runs: what each tool does is a table kept apart from the tools, and a call
     });
   }
   assert.deepEqual(messages[2]!.content, [
-    { type: "tool_result", id: "1", content: [say("18C in Toronto")] },
+    { type: "tool_result", id: "1", content: [textPart("18C in Toronto")] },
     {
       type: "tool_result",
       id: "2",
-      content: [say("Rain in Toronto in 2 days")],
+      content: [textPart("Rain in Toronto in 2 days")],
     },
     // Bad input and a tool that is not there are errors the model reads, as with a switch.
-    { type: "tool_result", id: "3", content: [say("days is missing")], error: true },
+    { type: "tool_result", id: "3", content: [textPart("days is missing")], error: true },
     {
       type: "tool_result",
       id: "4",
-      content: [say("unknown tool: delete_files")],
+      content: [textPart("unknown tool: delete_files")],
       error: true,
     },
   ]);
@@ -1208,16 +1221,16 @@ test("Runs: what each tool does is a table kept apart from the tools, and a call
 
 test("a loop is the same call again with a longer history", async () => {
   const provider = scripted<TextPart | ToolCall>(
-    [say("Checking."), toronto, stop],
-    [say("It is 18C."), stop],
-    [say("Colder."), stop],
+    [textPart("Checking."), toronto, stop],
+    [textPart("It is 18C."), stop],
+    [textPart("Colder."), stop],
   );
-  const messages: AnyMessage[] = [user("weather?")];
+  const messages: AnyMessage[] = [user(textPart("weather?"))];
   await loop(provider, messages, [weather]);
   assert.deepEqual(messages.slice(1), [
-    { from: "model", content: [say("Checking."), toronto], end: "stop" },
+    { from: "model", content: [textPart("Checking."), toronto], end: "stop" },
     { from: "tool", content: [answer] },
-    { from: "model", content: [say("It is 18C.")], end: "stop" },
+    { from: "model", content: [textPart("It is 18C.")], end: "stop" },
   ]);
   // Each request is the one before it with more messages, and nothing else differs.
   assert.deepEqual(provider.seen, [
@@ -1225,7 +1238,7 @@ test("a loop is the same call again with a longer history", async () => {
     { messages: messages.slice(0, 3), tools: [weather] },
   ]);
   // The history is the conversation: add to it and call again.
-  messages.push(user("and tomorrow?"));
+  messages.push(user(textPart("and tomorrow?")));
   assert.equal(await text(provider({ messages })), "Colder.");
   const sent = provider.seen[2]!.messages;
   assert.deepEqual(
@@ -1242,7 +1255,7 @@ test("a loop is the same call again with a longer history", async () => {
 test("text() of several turns is the final answer only, and tool results are not an answer", async () => {
   assert.equal(
     await text(
-      played(say("Checking."), toronto, stop, answer, say("It is 18C."), stop),
+      played(textPart("Checking."), toronto, stop, answer, textPart("It is 18C."), stop),
     ),
     "It is 18C.",
   );
@@ -1254,7 +1267,7 @@ test("toolFailure() is what the model reads: the thrower's own words, with nothi
   const reads = (words: string): ToolResult => ({
     type: "tool_result",
     id: "1",
-    content: [say(words)],
+    content: [textPart(words)],
     error: true,
   });
   assert.deepEqual(said(new Error("no such city")), reads("no such city"));
@@ -1284,7 +1297,7 @@ test("a call's result is the caller's to make: a failure can be seen before the 
   const seen: unknown[] = [];
   const watched = async (c: ToolCall) => {
     try {
-      return toolResult(c, does[c.name]!(c));
+      return toolResult(c, [textPart(does[c.name]!(c))]);
     } catch (error) {
       seen.push(error);
       if (error instanceof TypeError) throw error;
@@ -1295,7 +1308,7 @@ test("a call's result is the caller's to make: a failure can be seen before the 
   assert.deepEqual(await watched(call("2", "flaky")), {
     type: "tool_result",
     id: "2",
-    content: [say("no such city")],
+    content: [textPart("no such city")],
     error: true,
   });
   await assert.rejects(
@@ -1316,7 +1329,7 @@ test("parse() reads a call's input: what fits comes back as it was, and what doe
   assert.deepEqual(await respond(wrong), {
     type: "tool_result",
     id: "2",
-    content: [say("city must be a string")],
+    content: [textPart("city must be a string")],
     error: true,
   });
 });
@@ -1499,7 +1512,7 @@ test("usage: each turn records what it cost, and totalUsage() adds a history up"
     usage: { input, output, ...(cacheRead && { cacheRead }) },
   });
   const reply = await collect(
-    played(toronto, cost(100, 10, 80), answer, say("It is 18C."), cost(130, 6)),
+    played(toronto, cost(100, 10, 80), answer, textPart("It is 18C."), cost(130, 6)),
   );
   assert.deepEqual(reply[0], {
     from: "model",
@@ -1509,7 +1522,7 @@ test("usage: each turn records what it cost, and totalUsage() adds a history up"
   });
   assert.deepEqual(reply[2], {
     from: "model",
-    content: [say("It is 18C.")],
+    content: [textPart("It is 18C.")],
     end: "stop",
     usage: { input: 130, output: 6 },
   });
@@ -1522,7 +1535,7 @@ test("usage: each turn records what it cost, and totalUsage() adds a history up"
   });
   // Turns that report nothing, and messages that are not turns, count as nothing.
   assert.deepEqual(
-    totalUsage([user("hi"), { from: "model", content: [], end: "stop" }]),
+    totalUsage([user(textPart("hi")), { from: "model", content: [], end: "stop" }]),
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
   );
 });
@@ -1535,7 +1548,7 @@ test("usage: reasoning is the part of the output spent reasoning, counted where 
   });
   // Three turns: one that reasoned, one that says it did not, one that does not say.
   const reply = await collect(
-    played(say("a"), thought(50, 40), say("b"), thought(7, 0), say("c"), thought(9)),
+    played(textPart("a"), thought(50, 40), textPart("b"), thought(7, 0), textPart("c"), thought(9)),
   );
   assert.deepEqual(
     reply.map((turn) => turn.from === "model" && turn.usage),
@@ -1558,12 +1571,12 @@ test("usage: reasoning is the part of the output spent reasoning, counted where 
 test("a paused turn is not an answer: text() throws, and no tools run", async () => {
   const paused: End = { type: "end", reason: "pause" };
   await assert.rejects(
-    text(scripted([say("so far"), paused])({ messages: [] })),
+    text(scripted([textPart("so far"), paused])({ messages: [] })),
     /pause/,
   );
   await assert.rejects(
     text(
-      scripted([say("?"), { type: "end", reason: "unknown" }])({
+      scripted([textPart("?"), { type: "end", reason: "unknown" }])({
         messages: [],
       }),
     ),
@@ -1578,15 +1591,15 @@ test("a paused turn is not an answer: text() throws, and no tools run", async ()
 test("a paused turn goes back as it is, so the model can finish it", async () => {
   const paused: End = { type: "end", reason: "pause" };
   const provider = scripted<TextPart | ToolCall>(
-    [say("Searching. "), paused],
-    [say("Found it."), stop],
+    [textPart("Searching. "), paused],
+    [textPart("Found it."), stop],
   );
-  const messages: AnyMessage[] = [user("find it")];
+  const messages: AnyMessage[] = [user(textPart("find it"))];
   await loop(provider, messages, [weather]);
   // No tool message was invented: the paused turn itself is what went back.
   assert.deepEqual(provider.seen[1]!.messages, [
-    user("find it"),
-    { from: "model", content: [say("Searching. ")], end: "pause" },
+    user(textPart("find it")),
+    { from: "model", content: [textPart("Searching. ")], end: "pause" },
   ]);
   assert.deepEqual(
     messages.map((m) => [m.from, m.from === "model" && m.end]),
@@ -1598,7 +1611,7 @@ test("a paused turn goes back as it is, so the model can finish it", async () =>
   );
   // The paused turn and its continuation read as one answer.
   assert.equal(
-    await text(played(say("Searching. "), paused, say("Found it."), stop)),
+    await text(played(textPart("Searching. "), paused, textPart("Found it."), stop)),
     "Searching. Found it.",
   );
 });
@@ -1607,11 +1620,11 @@ test("the README's ending reads an answer that was written across a pause", asyn
   const paused: End = { type: "end", reason: "pause" };
   const provider = scripted<TextPart | ToolCall>(
     [call("1", "get_weather", { city: "Toronto" }), stop],
-    [say("It is "), paused],
-    [say("18C "), paused],
-    [say("in Toronto."), stop],
+    [textPart("It is "), paused],
+    [textPart("18C "), paused],
+    [textPart("in Toronto."), stop],
   );
-  const messages: AnyMessage[] = [user("Hello."), { from: "model", content: [say("Hi.")], end: "stop" }, user("How warm is it?")];
+  const messages: AnyMessage[] = [user(textPart("Hello.")), { from: "model", content: [textPart("Hi.")], end: "stop" }, user(textPart("How warm is it?"))];
   await loop(provider, messages, [weather]);
   // The ending of the README's loop, as it is written there.
   const final = messages.at(-1);
@@ -1621,35 +1634,35 @@ test("the README's ending reads an answer that was written across a pause", asyn
   // Neither the turn before the tools ran nor the earlier answer is part of it.
   assert.equal(said, "It is 18C in Toronto.");
   // It is what `text` makes of the same turns.
-  assert.equal(await text(played(say("It is "), paused, say("18C "), paused, say("in Toronto."), stop)), said);
+  assert.equal(await text(played(textPart("It is "), paused, textPart("18C "), paused, textPart("in Toronto."), stop)), said);
 });
 
 test("a step written against text alone accepts any richer provider", async () => {
   const summarise =
     (provider: Provider<UserMessage<TextPart>, Part>) => (doc: string) =>
-      text(provider({ messages: [user(`Summarise: ${doc}`)] }));
+      text(provider({ messages: [user(textPart(`Summarise: ${doc}`))] }));
   const rich: Provider<
     Message<TextPart, TextPart | ToolCall>,
     TextPart | ToolCall
-  > = scripted([say("short"), stop]);
+  > = scripted([textPart("short"), stop]);
   assert.equal(await summarise(rich)("long text"), "short");
 });
 
 test("a request carries settings for a provider under its name: through a wrapper, and as plain JSON", async () => {
-  const provider = scripted([say("ok"), stop]);
+  const provider = scripted([textPart("ok"), stop]);
   // A wrapper for any provider: it changes one field and passes the rest on.
   const brief =
     <In extends AnyMessage, Out extends Part>(
       inner: Provider<In, Out>,
     ): Provider<In, Out> =>
     (request) =>
-      inner({ ...request, system: "Be brief." });
+      inner({ ...request, system: [textPart("Be brief.")] });
   const request: Request<AnyMessage> = {
-    messages: [user("hi")],
+    messages: [user(textPart("hi"))],
     settings: { one: { effort: "low" }, two: { seed: 7 } },
   };
   await collect(brief(provider)(request));
-  assert.equal(provider.seen[0]!.system, "Be brief.");
+  assert.deepEqual(provider.seen[0]!.system, [textPart("Be brief.")]);
   assert.deepEqual(provider.seen[0]!.settings, request.settings);
   assert.deepEqual(JSON.parse(JSON.stringify(request)), request);
 });
@@ -1664,7 +1677,7 @@ const asked = (...ids: string[]): PortableMessage => ({
 });
 const told = (...ids: string[]): PortableMessage => ({
   from: "tool",
-  content: ids.map((id) => ({ type: "tool_result", id, content: [say("ok")] })),
+  content: ids.map((id) => ({ type: "tool_result", id, content: [textPart("ok")] })),
 });
 const ids = (messages: readonly PortableMessage[]) =>
   messages.map((m) =>
@@ -1675,10 +1688,10 @@ const ids = (messages: readonly PortableMessage[]) =>
 
 test("fitToolIds() renames an unacceptable id the same way in the call and its result", () => {
   const history = [
-    user("go"),
+    user(textPart("go")),
     asked("toolu_01ABCDEFGH", "abcdefghi"),
     told("toolu_01ABCDEFGH", "abcdefghi"),
-    user("more"),
+    user(textPart("more")),
   ];
   const before = structuredClone(history);
   const fitted = fitToolIds(history, nine, freshNine);
@@ -1696,7 +1709,7 @@ test("fitToolIds() renames an unacceptable id the same way in the call and its r
 });
 
 test("fitToolIds() returns the very same history when every id already fits", () => {
-  const history = [user("go"), asked("abcdefghi"), told("abcdefghi")];
+  const history = [user(textPart("go")), asked("abcdefghi"), told("abcdefghi")];
   assert.equal(fitToolIds(history, nine, freshNine), history);
 });
 
@@ -1753,19 +1766,19 @@ test("fitToolIds() fails instead of hanging when fresh() cannot produce a usable
 });
 
 const unrun = (c: ToolCall) =>
-  toolResult(c, "Not run.", { error: true });
+  toolResult(c, [textPart("Not run.")], { error: true });
 const refusal = (id: string): ToolResult => ({
   type: "tool_result",
   id,
-  content: [say("Not run.")],
+  content: [textPart("Not run.")],
   error: true,
 });
 
 test("answerToolCalls() gives a call with no result one, directly after its turn", () => {
   const history = [
-    user("go"),
+    user(textPart("go")),
     asked("a", "b"),
-    user("never mind"),
+    user(textPart("never mind")),
     asked("c"),
     told("c"),
   ];
@@ -1787,7 +1800,7 @@ test("answerToolCalls() gives a call with no result one, directly after its turn
 test("answerToolCalls() adds what is missing to the results already there, and answers a final turn too", () => {
   const cutOff: PortableMessage = {
     from: "model",
-    content: [say("Checking."), call("d", "t"), call("e", "t")],
+    content: [textPart("Checking."), call("d", "t"), call("e", "t")],
     end: "length",
   };
   const put = answerToolCalls([asked("a", "b", "c"), told("b"), cutOff], unrun);
@@ -1804,20 +1817,20 @@ test("answerToolCalls() adds what is missing to the results already there, and a
 
 test("answerToolCalls() returns the very same history when every call is answered, so doing it twice changes nothing", () => {
   const whole = [
-    user("go"),
+    user(textPart("go")),
     asked("a"),
     told("a"),
-    { from: "model", content: [say("Done.")], end: "stop" } as PortableMessage,
+    { from: "model", content: [textPart("Done.")], end: "stop" } as PortableMessage,
   ];
   assert.equal(answerToolCalls(whole, unrun), whole);
   assert.equal(answerToolCalls([], unrun).length, 0);
   const put = answerToolCalls(
-    [user("go"), asked("a", "b"), told("a"), asked("c")],
+    [user(textPart("go")), asked("a", "b"), told("a"), asked("c")],
     unrun,
   );
   assert.equal(answerToolCalls(put, unrun), put);
   // Results that answer no call of the turn before them are left as they are.
-  const stray = [user("go"), told("x")];
+  const stray = [user(textPart("go")), told("x")];
   assert.equal(answerToolCalls(stray, unrun), stray);
 });
 
@@ -1848,12 +1861,12 @@ const threw = (run: () => unknown) => {
 test("a shape is plain data on the request, and the answer is text for JSON.parse and parse() to read", async () => {
   const written = '{"category":"bug","urgent":true,"orderId":null}';
   const provider = scripted<TextPart>([
-    say(written.slice(0, 9)),
-    say(written.slice(9)),
+    textPart(written.slice(0, 9)),
+    textPart(written.slice(9)),
     stop,
   ]);
   const ticket = ticketOf(
-    await text(provider({ messages: [user("It crashes.")], shape: triage })),
+    await text(provider({ messages: [user(textPart("It crashes."))], shape: triage })),
   );
   assert.deepEqual(ticket, { category: "bug", urgent: true, orderId: null });
   // A provider that knows nothing of shapes was simply handed one more field.
@@ -1862,14 +1875,14 @@ test("a shape is plain data on the request, and the answer is text for JSON.pars
   const schema = { type: "string" };
   assert.equal(
     await text(
-      scripted([say('"hi"'), stop])({ messages: [], shape: { schema } }),
+      scripted([textPart('"hi"'), stop])({ messages: [], shape: { schema } }),
     ),
     '"hi"',
   );
   // The answer is ordinary text in the history, so a stored one reads the same way.
   const [turn] = JSON.parse(
     JSON.stringify(
-      await collect(scripted([say(written), stop])({ messages: [] })),
+      await collect(scripted([textPart(written), stop])({ messages: [] })),
     ),
   );
   assert.deepEqual(ticketOf(turn.content[0].text), ticket);
@@ -1959,7 +1972,7 @@ test("a schema that says something unenforced is a schema error, whatever was to
   // Where a result is made, it is let through and not told to the model.
   const strict = (c: ToolCall) => {
     try {
-      return toolResult(c, String(parse(pattern, c.input)));
+      return toolResult(c, [textPart(String(parse(pattern, c.input)))]);
     } catch (error) {
       if (isSchemaError(error)) throw error;
       return toolFailure(c, error);
@@ -2150,7 +2163,7 @@ test("partial() reads a tool call's input and a shaped answer while they are bei
   const pieces = ['{"category":"bil', 'ling","urgent":tr', 'ue,"orderId":null}'];
   let written = "";
   const read: unknown[] = [];
-  for await (const chunk of played(...pieces.map(say), stop)) {
+  for await (const chunk of played(...pieces.map(textPart), stop)) {
     if (!isText(chunk)) continue;
     written += chunk.text;
     read.push(partial(written));
@@ -2335,44 +2348,77 @@ export const typed = () => {
   String(sameLoose);
 };
 
+// One value, one spelling, as the compiler sees it: text goes as a part
+// wherever it goes, and a bare string is refused in its place. `npm run
+// typecheck` fails if one of the lines that must not compile starts to.
+export const spelled = () => {
+  const hello = user(textPart("hi"));
+  const sameUser: Same<typeof hello, UserMessage<TextPart>> = true;
+  // @ts-expect-error a message holds parts, and a string is not one
+  const bare = user("hi");
+  const request: Request<AnyMessage> = {
+    // @ts-expect-error instructions are text parts in order, never one string
+    system: "Be brief.",
+    messages: [hello],
+  };
+  // @ts-expect-error a result holds text and files, and a string is neither
+  const result = toolResult(toronto, "18C");
+  const output: Same<Output, ToolResult["content"]> = true;
+  return [sameUser, bare, request, result, output];
+};
+
 // A table of what each tool does, as the compiler sees it. `npm run typecheck`
 // fails if a table that must not compile starts to, or if an input is typed wrongly.
 export const tabled = () => {
   const tools = [weather, forecast];
   const runs: Runs<typeof tools> = {
     // Each function is given the input of its own tool.
-    get_weather: (input) => {
+    get_weather: async (input) => {
       const same: Same<typeof input, { city: string }> = true;
-      return String(same);
+      return [textPart(String(same))];
     },
-    get_forecast: (input) => {
+    get_forecast: async (input) => {
       const same: Same<typeof input, { city: string; days: number }> = true;
-      return [say(String(same))];
+      return [textPart(String(same))];
     },
   };
   // The list may be written out as a tuple too.
   const tuple: Runs<readonly [typeof weather, typeof forecast]> = runs;
   // @ts-expect-error a tool with no function
-  const missing: Runs<typeof tools> = { get_weather: ({ city }) => city };
+  const missing: Runs<typeof tools> = {
+    get_weather: async ({ city }) => [textPart(city)],
+  };
   const extra: Runs<typeof tools> = {
     ...runs,
     // @ts-expect-error a function for a tool that is not in the list
-    delete_files: () => "gone",
+    delete_files: async () => [textPart("gone")],
   };
   const wrong: Runs<typeof tools> = {
     ...runs,
     // @ts-expect-error a function is held to the input of its own tool
-    get_weather: ({ days }) => String(days),
+    get_weather: async ({ days }) => [textPart(String(days))],
   };
   const noOutput: Runs<typeof tools> = {
     ...runs,
     // @ts-expect-error a function gives back what toolResult() takes
-    get_weather: () => 18,
+    get_weather: async () => 18,
+  };
+  const bareText: Runs<typeof tools> = {
+    ...runs,
+    // @ts-expect-error text is given back as a part, never as a bare string
+    get_weather: async ({ city }) => city,
+  };
+  const noPromise: Runs<typeof tools> = {
+    ...runs,
+    // @ts-expect-error a function gives back a promise, never the output itself
+    get_weather: ({ city }) => [textPart(city)],
   };
   // What else each function is given comes after the input, and is the caller's to say.
   const stoppable: Runs<typeof tools, [signal: AbortSignal]> = {
-    get_weather: ({ city }, signal) => `${city}: ${signal.aborted}`,
-    get_forecast: ({ city }) => city,
+    get_weather: async ({ city }, signal) => [
+      textPart(`${city}: ${signal.aborted}`),
+    ],
+    get_forecast: async ({ city }) => [textPart(city)],
   };
   const given: Same<
     Parameters<(typeof stoppable)["get_weather"]>,
@@ -2386,15 +2432,27 @@ export const tabled = () => {
   // Two tools with one name share an entry, and its function must take the input of either.
   const twice = [weather, { ...forecast, name: "get_weather" } as const];
   const either: Runs<typeof twice> = {
-    get_weather: (input) => {
+    get_weather: async (input) => {
       const same: Same<
         typeof input,
         { city: string } | { city: string; days: number }
       > = true;
-      return String(same);
+      return [textPart(String(same))];
     },
   };
-  return [tuple, missing, extra, wrong, noOutput, given, none, noList, either];
+  return [
+    tuple,
+    missing,
+    extra,
+    wrong,
+    noOutput,
+    bareText,
+    noPromise,
+    given,
+    none,
+    noList,
+    either,
+  ];
 };
 
 // Histories that must not compile. `npm run typecheck` fails if one starts to.
@@ -2405,7 +2463,7 @@ export const illegal = async (
   // @ts-expect-error a user message cannot carry a tool call
   rich({ messages: [{ from: "user", content: [toronto] }] });
   // @ts-expect-error a tool message carries results, not text
-  rich({ messages: [{ from: "tool", content: [say("not a result")] }] });
+  rich({ messages: [{ from: "tool", content: [textPart("not a result")] }] });
   // @ts-expect-error a model turn cannot contain a tool result
   rich({ messages: [{ from: "model", content: [toronto, answer] }] });
   rich({

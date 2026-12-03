@@ -3,7 +3,13 @@
 
 import assert from "node:assert/strict";
 // #region traced
-import { isEnd, isToolCall, text, user } from "@ai-patterns/conversation";
+import {
+  isEnd,
+  isToolCall,
+  text,
+  textPart,
+  user,
+} from "@ai-patterns/conversation";
 import { researcherWith } from "./researcher.ts";
 import { researcherModel, type Model } from "./stand-ins.ts";
 
@@ -37,7 +43,7 @@ const researcher = traced(
   see,
 );
 
-const question = { messages: [user("What is the capital of Peru?")] };
+const question = { messages: [user(textPart("What is the capital of Peru?"))] };
 await text(researcher(question));
 
 assert.deepEqual(lines, [
