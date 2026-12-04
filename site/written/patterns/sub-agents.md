@@ -27,6 +27,6 @@ The stand-in for the lead's model hands out two tasks in one turn:
 
 The lead's stream holds the lead's own turns and the results of its calls. What a researcher did on the way is not in it.
 
-- To watch a researcher at work, wrap it. [Watching a sub-agent](/patterns/watching-a-sub-agent) shows how, with this page's lead and researcher made by `agent`.
+- To watch a researcher at work, have it heard where the lead is put together. [Watching a sub-agent](/patterns/watching-a-sub-agent) shows how, with this page's lead and researcher made by `agent`, and with neither of them changed.
 - To keep what a researcher did, give each run a history of its own. That page does it, and counts what each run cost.
 - `totalUsage` over the lead's history counts the lead's requests alone. A researcher's cost is in its own history.

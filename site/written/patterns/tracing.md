@@ -16,7 +16,7 @@ It goes around a model, around an agent, or around both:
 
 The inner one sees each request the agent makes. The outer one sees the agent as its caller does: one request in, and every turn and call that came out.
 
-This is also how to watch a [sub-agent](/patterns/sub-agents), whose work is not in the stream of the agent that called it. [Watching a sub-agent](/patterns/watching-a-sub-agent) does it, and keeps what each one did.
+This is also how to watch a [sub-agent](/patterns/sub-agents), whose work is not in the stream of the agent that called it. [Watching a sub-agent](/patterns/watching-a-sub-agent) goes one step on: what the sub-agent does is given to a reader that asks, in the stream it reads.
 
 ## What it cannot see
 
