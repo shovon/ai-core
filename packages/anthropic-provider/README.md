@@ -173,6 +173,7 @@ next.push(...(await collect(claude({ messages: next, settings: { anthropic: { ..
 - `fallbacks` names the models to try when the one asked declines. Not every model takes them, and which models one may fall back to is on Anthropic's Models API.
 - What each attempt cost is on the turn, in `turn.details?.anthropic?.usage.iterations`.
 - Anthropic's guide says a fallback that happened is told by a block in the reply, which would arrive as a `native` part. That has not been tried: it needs a real refusal.
+- This is for Anthropic's own models, and is done on Anthropic's side. For any two providers, `unlessRefused` in [`@ai-patterns/fallback`](https://github.com/shovon/ai-patterns/blob/main/packages/fallback/README.md#when-the-first-declines) does it on yours, and shows nothing of the first until it has ended. `fallback`, beside it, is for a provider that fails.
 
 ### What has been tried
 

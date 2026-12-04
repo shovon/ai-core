@@ -16,7 +16,7 @@ import {
   type Part,
 } from "@ai-patterns/conversation";
 import { agent, tool } from "@ai-patterns/agent";
-import { heard, inView, isWork, open } from "./in-view.ts";
+import { heard, inView, isWork, open } from "@ai-patterns/observer";
 import {
   calls,
   lastAsked,

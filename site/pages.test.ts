@@ -54,9 +54,37 @@ const agent: Source = {
   text: ["# Agent", "", "Built on [the loop](../conversation/README.md#the-loop).", "", "## A tool", "", "Text."].join("\n"),
 };
 
-const made = site({ start, guide, agent, anthropic });
+const observer: Source = {
+  file: "packages/observer/README.md",
+  text: [
+    "# Observer",
+    "",
+    "Goes around [an agent](https://github.com/shovon/ai-patterns/blob/main/packages/agent/README.md#a-tool).",
+    "",
+    "## Trace a provider",
+    "",
+    "Text.",
+  ].join("\n"),
+};
+
+const fallback: Source = {
+  file: "packages/fallback/README.md",
+  text: [
+    "# Fallback",
+    "",
+    "To see why, [trace it](https://github.com/shovon/ai-patterns/blob/main/packages/observer/README.md#trace-a-provider).",
+    "",
+    "## When the first fails",
+    "",
+    "Text.",
+  ].join("\n"),
+};
+
+const made = site({ start, guide, agent, observer, fallback, anthropic });
 const page = (path: string) =>
-  [made.start, ...made.guide, ...made.agent, ...made.anthropic].find((known) => known.path === path)!;
+  [made.start, ...made.guide, ...made.agent, ...made.observer, ...made.fallback, ...made.anthropic].find(
+    (known) => known.path === path,
+  )!;
 
 test("the start page keeps the opening and the chosen sections", () => {
   assert.equal(made.start.path, "index");
@@ -73,6 +101,8 @@ test("a README becomes an opening page and a page for each section", () => {
 
 test("each package's README is a folder of pages of its own", () => {
   assert.deepEqual(made.agent.map((known) => known.path), ["agent/index", "agent/a-tool"]);
+  assert.deepEqual(made.observer.map((known) => known.path), ["observer/index", "observer/trace-a-provider"]);
+  assert.deepEqual(made.fallback.map((known) => known.path), ["fallback/index", "fallback/when-the-first-fails"]);
   assert.deepEqual(made.anthropic.map((known) => known.path), ["anthropic/index", "anthropic/betas"]);
   assert.match(page("agent/index").text, /\[the loop\]\(\/guide\/the-loop\)/);
 });
@@ -95,6 +125,8 @@ test("a link to a heading inside a section leads to that heading on the section'
 
 test("a full address of another README in the repo leads to the site", () => {
   assert.match(page("guide/the-loop").text, /\[betas\]\(\/anthropic\/betas\)/);
+  assert.match(page("observer/index").text, /\[an agent\]\(\/agent\/a-tool\)/);
+  assert.match(page("fallback/index").text, /\[trace it\]\(\/observer\/trace-a-provider\)/);
 });
 
 test("a heading numbered in the whole README is found under the name it has on its page", () => {
@@ -115,7 +147,7 @@ test("a link out of the repo is left as it is", () => {
 
 test("a link to a heading that is not there throws, and says which", () => {
   const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
-  assert.throws(() => site({ start, guide: broken, agent, anthropic }), /packages\/conversation\/README\.md links to #no-such-heading/);
+  assert.throws(() => site({ start, guide: broken, agent, observer, fallback, anthropic }), /packages\/conversation\/README\.md links to #no-such-heading/);
 });
 
 test("a link to the site by its full address leads to the same page from within", () => {

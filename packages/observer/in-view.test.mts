@@ -1,6 +1,7 @@
-// `in-view.ts`, run through what the page does not show: a reader that does
-// not ask, an agent that is another's model, failure, two runs speaking at
-// once, and a reader that leaves early. Every model here is a stand-in.
+// `in-view.ts`, run through what the site's page does not show: a reader
+// that does not ask, an agent that is another's model, failure, two runs
+// speaking at once, and a reader that leaves early. Every model here is a
+// stand-in. The file is run from top to bottom, and a failed check stops it.
 
 import assert from "node:assert/strict";
 import {
@@ -13,12 +14,44 @@ import {
   user,
   type AnyMessage,
   type Part,
+  type Provider,
+  type Takes,
+  type TextPart,
   type ToolCall,
   type ToolSpec,
 } from "@ai-patterns/conversation";
 import { agent, tool } from "@ai-patterns/agent";
-import { heard, inView, isWork, open, type Say } from "./in-view.ts";
-import { textIn, toldSince, type Model } from "./stand-ins.ts";
+import type {
+  AnthropicOut,
+  AnthropicRequest,
+} from "@ai-patterns/anthropic-provider";
+import {
+  heard,
+  inView,
+  isWork,
+  open,
+  type Say,
+  type Work,
+} from "./observer.ts";
+
+type Model = Provider<AnyMessage, Part>;
+
+/** The text among some parts, joined. */
+const textIn = (parts: readonly Part[]): string =>
+  parts
+    .filter((part): part is TextPart => part.type === "text")
+    .map((part) => part.text)
+    .join("");
+
+/** What the tools have said since the user last spoke, each result as text. */
+const toldSince = (messages: readonly AnyMessage[]): string[] =>
+  messages
+    .slice(messages.findLastIndex((message) => message.from === "user") + 1)
+    .flatMap((message) =>
+      message.from === "tool"
+        ? message.content.map((result) => textIn(result.content))
+        : [],
+    );
 
 // ── Stand-ins that can be slow, can fail, and stop when they are told to ──
 
@@ -331,3 +364,21 @@ assert.deepEqual(running, { started: 1, finished: 1, stopped: 0 });
 
 await wait(50);
 assert.equal(unheard, 0);
+
+// ── Any provider ──
+
+// Against Anthropic's provider, which is named here for its types alone.
+void ((claude: Takes<AnthropicRequest, AnthropicOut>) => {
+  // Heard, it is still asked and read as Anthropic's provider is.
+  const watched = open((say) => heard(() => "claude", claude, say));
+  watched satisfies Takes<AnthropicRequest, AnthropicOut>;
+
+  // In view, its stream holds the provider's own parts, and the work.
+  const seen = inView(watched);
+  seen satisfies Takes<AnthropicRequest, AnthropicOut | Work>;
+
+  return seen({
+    messages: [],
+    settings: { anthropic: { model: "claude-opus-5-5", max_tokens: 1024 } },
+  });
+});

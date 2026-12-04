@@ -49,9 +49,11 @@ The whole of the rest is in [the README of `@ai-patterns/conversation`](packages
 | --- | --- | --- |
 | [`@ai-patterns/conversation`](packages/conversation/README.md) | The values and functions: parts, messages, the one interface a provider fits, and the pieces of a tool loop. No dependencies. | [On npm](https://www.npmjs.com/package/@ai-patterns/conversation) |
 | [`@ai-patterns/agent`](packages/agent/README.md) | A model, its instructions and its tools as one provider: the tool loop as a function, and an agent made from it. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/agent) |
+| [`@ai-patterns/observer`](packages/observer/README.md) | What lets you see what a provider does, with the provider left as it was: a tracer, and a way to read an agent with its sub-agents' work in view. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/observer) |
+| [`@ai-patterns/fallback`](packages/fallback/README.md) | A second provider for when the first fails or declines. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/fallback) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
 
-All three are ES modules, with their types included.
+All five are ES modules, with their types included.
 
 ## Write your own provider
 

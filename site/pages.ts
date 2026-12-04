@@ -11,7 +11,14 @@ export type Source = { file: string; text: string };
 /** A page of the site. `path` is from the site's root, with no ending: `guide/the-loop`. */
 export type Page = { path: string; title: string; text: string };
 
-export type Site = { start: Page; guide: Page[]; agent: Page[]; anthropic: Page[] };
+export type Site = {
+  start: Page;
+  guide: Page[];
+  agent: Page[];
+  observer: Page[];
+  fallback: Page[];
+  anthropic: Page[];
+};
 
 /** Where the site is read on the web, for a link to it from a README. */
 const onTheWeb = "https://shovon.github.io/ai-patterns/";
@@ -146,14 +153,23 @@ export const writtenIn = (
     .sort((a, b) => place(a) - place(b) || a.path.localeCompare(b.path));
 };
 
-/** The pages made from the four READMEs. */
-export const site = (readmes: { start: Source; guide: Source; agent: Source; anthropic: Source }): Site => {
+/** The pages made from the READMEs: the repo's own, and one for each package. */
+export const site = (readmes: {
+  start: Source;
+  guide: Source;
+  agent: Source;
+  observer: Source;
+  fallback: Source;
+  anthropic: Source;
+}): Site => {
   const sources = Object.values(readmes);
   const start = onePage(readmes.start, "index", onTheStartPage);
   const guide = pagePerSection(readmes.guide, "guide");
   const agent = pagePerSection(readmes.agent, "agent");
+  const observer = pagePerSection(readmes.observer, "observer");
+  const fallback = pagePerSection(readmes.fallback, "fallback");
   const anthropic = pagePerSection(readmes.anthropic, "anthropic");
-  const cuts = [start, ...guide, ...agent, ...anthropic];
+  const cuts = [start, ...guide, ...agent, ...observer, ...fallback, ...anthropic];
 
   const finished = ({ path, title, text, file }: Cut): Page => ({
     path,
@@ -165,6 +181,8 @@ export const site = (readmes: { start: Source; guide: Source; agent: Source; ant
     start: finished(start),
     guide: guide.map(finished),
     agent: agent.map(finished),
+    observer: observer.map(finished),
+    fallback: fallback.map(finished),
     anthropic: anthropic.map(finished),
   };
 };
