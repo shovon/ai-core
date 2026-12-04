@@ -21,6 +21,7 @@ import type {
   AnthropicOut,
   AnthropicRequest,
 } from "@ai-patterns/anthropic-provider";
+import type { OpenAIOut, OpenAIRequest } from "@ai-patterns/openai-provider";
 import { fallback, unlessRefused } from "./fallback.ts";
 
 // ── Stand-ins ───────────────────────────────────────────────────────────────
@@ -282,6 +283,73 @@ test("the two go together: a first that fails or declines gives way", async () =
     assert.equal(await text(careful(first)(question)), "It is Lima.");
 });
 
+// ── Two that are not alike ──────────────────────────────────────────────────
+
+// Two providers that take different requests and give different parts: each
+// reads a setting under its own name, and says a part of its own kind.
+type Red = { type: "red"; said: string };
+type Blue = { type: "blue"; said: string };
+type AskedRed = { settings: { red: { works: boolean } }; signal?: AbortSignal };
+type AskedBlue = { settings: { blue: { words: string } } };
+
+const red: Takes<AskedRed, Red> = async function* ({ settings }) {
+  if (!settings.red.works) throw new Error("red is down");
+  yield { type: "red", said: "red answers" };
+  yield stop;
+};
+const blue: Takes<AskedBlue, Blue> = async function* ({ settings }) {
+  yield { type: "blue", said: settings.blue.words };
+  yield stop;
+};
+const refusing: Takes<AskedRed, Red> = async function* () {
+  yield { type: "red", said: "I cannot" };
+  yield refusal;
+};
+
+/** The parts a stream gives, without each turn's end. */
+const partsOf = async <Out extends Part>(stream: AsyncIterable<Out | End>) => {
+  const parts: Out[] = [];
+  for await (const chunk of stream) if (chunk.type !== "end") parts.push(chunk as Out);
+  return parts;
+};
+
+test("two that are not alike go behind one fallback: it takes a request both take, and gives the parts of either", async () => {
+  const either = fallback(red, blue);
+  either satisfies Takes<AskedRed & AskedBlue, Red | Blue>;
+
+  // The request says what each needs, under each one's name.
+  const asked = (works: boolean) => ({
+    settings: { red: { works }, blue: { words: "blue answers" } },
+  });
+
+  assert.deepEqual(await partsOf(either(asked(true))), [
+    { type: "red", said: "red answers" },
+  ]);
+  assert.deepEqual(await partsOf(either(asked(false))), [
+    { type: "blue", said: "blue answers" },
+  ]);
+
+  // @ts-expect-error a request that leaves out what the second needs is refused
+  void (() => either({ settings: { red: { works: true } } }));
+});
+
+test("the same holds of a first that declines", async () => {
+  const careful = unlessRefused(refusing, blue);
+  careful satisfies Takes<AskedRed & AskedBlue, Red | Blue>;
+
+  assert.deepEqual(
+    await partsOf(
+      careful({ settings: { red: { works: true }, blue: { words: "blue answers" } } }),
+    ),
+    [{ type: "blue", said: "blue answers" }],
+  );
+});
+
+test("two that are alike are as they were: the request is the one both take", () => {
+  fallback(red, red) satisfies Takes<AskedRed, Red>;
+  unlessRefused(blue, blue) satisfies Takes<AskedBlue, Blue>;
+});
+
 // ── Any provider ────────────────────────────────────────────────────────────
 
 // Against Anthropic's provider, which is named here for its types alone.
@@ -296,4 +364,32 @@ void ((claude: Takes<AnthropicRequest, AnthropicOut>) => {
     messages: [],
     settings: { anthropic: { model: "claude-opus-5-5", max_tokens: 1024 } },
   });
+});
+
+// Against two vendors' providers at once, each named for its types alone.
+void (async (
+  claude: Takes<AnthropicRequest, AnthropicOut>,
+  gpt: Takes<OpenAIRequest, OpenAIOut>,
+) => {
+  // As they come: Claude, or GPT when Claude fails or declines.
+  const either = fallback(unlessRefused(claude, gpt), gpt);
+  either satisfies Takes<
+    AnthropicRequest & OpenAIRequest,
+    AnthropicOut | OpenAIOut
+  >;
+
+  // A request says each vendor's settings, under each vendor's name.
+  const settings = {
+    anthropic: { model: "claude-opus-5-5", max_tokens: 1024 },
+    openai: { model: "gpt-5.5" },
+  };
+  const question = [user(textPart("What is the capital of Peru?"))];
+  const reply = await collect(either({ messages: question, settings }));
+
+  // What it gave is folded and sent back through it, whichever of the two
+  // said it.
+  void either({ messages: [...question, ...reply], settings });
+
+  // @ts-expect-error a request with one vendor's settings alone is refused
+  void either({ messages: question, settings: { anthropic: settings.anthropic } });
 });

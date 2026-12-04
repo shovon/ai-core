@@ -4,8 +4,9 @@
   // is why imports name their `.ts`.
   "compilerOptions": {
     // `@ai-patterns/conversation` is read as source, not as its build: see `exports`
-    // in its package.json. So is `@ai-patterns/anthropic-provider`, which the
-    // tests name for its types alone.
+    // in its package.json. So are `@ai-patterns/anthropic-provider` and
+    // `@ai-patterns/openai-provider`, which the tests name for their types
+    // alone.
     "customConditions": ["@ai-patterns/source"],
     "target": "esnext",
     "module": "nodenext",

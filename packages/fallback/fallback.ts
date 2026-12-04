@@ -10,12 +10,22 @@
 // #region fallback
 import type { Part, Takes } from "@ai-patterns/conversation";
 
-/** `first`, or `second` when `first` fails before it has said anything. */
+/**
+ * `first`, or `second` when `first` fails before it has said anything.
+ *
+ * The two need not be alike. What comes back takes a request that both take,
+ * and gives the parts of either.
+ */
 export const fallback =
-  <R extends { signal?: AbortSignal }, Out extends Part>(
-    first: Takes<R, Out>,
-    second: Takes<R, Out>,
-  ): Takes<R, Out> =>
+  <
+    R1 extends { signal?: AbortSignal },
+    R2,
+    First extends Part,
+    Second extends Part,
+  >(
+    first: Takes<R1, First>,
+    second: Takes<R2, Second>,
+  ): Takes<R1 & R2, First | Second> =>
   async function* (request) {
     let said = false;
     try {
