@@ -595,6 +595,30 @@ test("what a vendor adds of its own is kept as it came, read as nothing, and nev
   assert.deepEqual(body.messages[1], { role: "assistant", content: "Lima." });
 });
 
+test("a vendor's own field is kept wherever it sits: on the chunk, on its choice, or in what the choice adds", async () => {
+  const reply = await folded([
+    chunk({ content: "Lima.", reasoning: "Peru's capital." }),
+    chunk({}, { finish_reason: "stop", matched_stop: 7 }),
+    // As one vendor ends a stream: how long the reply took, beside its usage.
+    { ...counted, timings: { predicted_ms: 120 } } as ChatCompletionsChunk,
+  ]);
+
+  assert.deepEqual((reply[0] as any).details.acme.unread, {
+    reasoning: "Peru's capital.",
+    matched_stop: 7,
+    timings: { predicted_ms: 120 },
+  });
+});
+
+test("what OpenAI's API has on a chunk and does not read here is not kept as a vendor's own", async () => {
+  const reply = await folded([
+    { ...says("Hi."), obfuscation: "xyz", moderation: null } as ChatCompletionsChunk,
+    chunk({}, { finish_reason: "stop", logprobs: { content: [] } }),
+  ]);
+
+  assert.equal((reply[0] as any).details.acme.unread, undefined);
+});
+
 test("a reply is one turn: another choice in the stream is passed over", async () => {
   const two = { ...says("First."), choices: [
     { index: 0, delta: { content: "First." }, finish_reason: null },

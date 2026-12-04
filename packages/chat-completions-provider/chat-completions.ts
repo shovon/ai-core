@@ -125,11 +125,12 @@ export type ChatCompletionsFileHints<Name extends string> = {
  * has no one object that holds the reply, so this is gathered from its
  * chunks, each field as it came.
  *
- * `unread` is whatever a chunk held, beside the reply's words and calls, that
- * the provider reads nothing from: a field a vendor adds of its own, such as
- * the text of a model's working. Each is kept under the name the vendor gave
- * it. Pieces of text are joined, and of anything else the last is kept. None
- * of it is read as anything, and none is sent back.
+ * `unread` is whatever a chunk held that the provider reads nothing from: a
+ * field a vendor adds of its own, such as the text of a model's working, or
+ * how long a reply took. It may sit on the chunk, on the chunk's choice, or
+ * in what the choice adds, and is kept from all three, under the name the
+ * vendor gave it. Pieces of text are joined, and of anything else the last
+ * is kept. None of it is read as anything, and none is sent back.
  */
 export type ChatCompletionsReply = Pick<
   ChatCompletionsChunk,
@@ -336,18 +337,35 @@ const written = (text: string): unknown => {
   }
 };
 
-// What a chunk's `delta` holds that the provider reads, or passes over on
-// purpose. Anything else there is a vendor's own, and is kept unread.
-const known = new Set([
-  "role",
-  "content",
-  "refusal",
-  "tool_calls",
-  // The older form of a call, which `tool_calls` replaced.
-  "function_call",
-  // Sound. It is not read here.
-  "audio",
-]);
+// What a chunk holds that the provider reads, or passes over on purpose: the
+// fields OpenAI's API has, on the chunk, on its choice, and in what the
+// choice adds. Anything else in any of the three is a vendor's own, and is
+// kept unread.
+const known = {
+  chunk: new Set([
+    "id",
+    "object",
+    "created",
+    "model",
+    "choices",
+    "usage",
+    "service_tier",
+    "system_fingerprint",
+    "moderation",
+    "obfuscation",
+  ]),
+  choice: new Set(["index", "delta", "finish_reason", "logprobs"]),
+  delta: new Set([
+    "role",
+    "content",
+    "refusal",
+    "tool_calls",
+    // The older form of a call, which `tool_calls` replaced.
+    "function_call",
+    // Sound. It is not read here.
+    "audio",
+  ]),
+};
 
 /**
  * The provider for an API that takes and gives what OpenAI's Chat Completions
@@ -766,6 +784,18 @@ export const named = <Name extends string>(
     let usage: ChatCompletionsReply["usage"];
     let refused = false;
     const unread: { [field: string]: unknown } = {};
+    // Whatever a chunk holds that is a vendor's own is kept as it came, and
+    // read as nothing.
+    const keep = (held: object, fields: ReadonlySet<string>) => {
+      for (const [field, value] of Object.entries(held)) {
+        if (fields.has(field) || value === undefined || value === null) continue;
+        const before = unread[field];
+        unread[field] =
+          typeof value === "string" && typeof before === "string"
+            ? before + value
+            : value;
+      }
+    };
 
     // The call that was being written, whole.
     const close = function* (): Generator<ChatCompletionsToolCall<Name>> {
@@ -810,6 +840,7 @@ export const named = <Name extends string>(
       // Usage comes on a chunk of its own, after the reply has ended, and
       // only where the request asked for it.
       if (chunk.usage) usage = chunk.usage;
+      keep(chunk, known.chunk);
 
       // A reply is one turn: the first choice. A request that asks for more
       // is refused before it is sent, so there is no other here to read.
@@ -818,17 +849,8 @@ export const named = <Name extends string>(
       );
       if (!choice) continue;
       const delta: Choice["delta"] = choice.delta ?? {};
-
-      // Whatever else the delta holds is a vendor's own. It is kept as it
-      // came, and read as nothing.
-      for (const [field, value] of Object.entries(delta)) {
-        if (known.has(field) || value === undefined || value === null) continue;
-        const before = unread[field];
-        unread[field] =
-          typeof value === "string" && typeof before === "string"
-            ? before + value
-            : value;
-      }
+      keep(choice, known.choice);
+      keep(delta, known.delta);
 
       if (typeof delta.content === "string" && delta.content !== "") {
         yield* close();

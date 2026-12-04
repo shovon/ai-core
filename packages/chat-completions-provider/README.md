@@ -148,14 +148,17 @@ In a user message:
 
 ## What a vendor adds of its own
 
-A vendor may put fields in a reply that OpenAI's API does not have, such as the text of a model's working. The provider reads nothing from a field it does not know, and loses none of it:
+A vendor may put fields in a reply that OpenAI's API does not have, such as the text of a model's working, or how long the reply took. The provider reads nothing from a field it does not know, and loses none of it:
 
 - **It is kept on the turn,** in `details` under the name, as `unread`, each field under the name the vendor gave it. Pieces of text are joined, and of anything else the last is kept.
+- **It is kept wherever it sat:** on a chunk of the stream, on the chunk's choice, or in what the choice adds.
 - **It is no part of the turn.** It is not text, and it is not shown as reasoning.
 - **It is never sent back.**
 
+Ollama, for one, sends a model's working as `reasoning`, a piece at a time, and how long the reply took as `timings`, once at the end:
+
 ```ts
-const working = turn.details?.acme?.unread?.reasoning_content;
+const { reasoning, timings } = turn.details?.ollama?.unread ?? {};
 ```
 
 What a vendor means by such a field, and whether it wants it back, is that vendor's to say. A provider that reads one is a few lines around `read`, which is exported.
@@ -216,30 +219,41 @@ const parts = read(await client.chat.completions.create(params(request), { signa
 
 ## What has been tried
 
-Against a live API of this form on 2026-12-04: Anthropic's own endpoint for its models, with `claude-haiku-5-5`, under the name `anthropic-chat`. The request went through Anthropic's SDK, as a client of the kind above.
+Against two live APIs of this form, on 2026-12-04. Neither is OpenAI's.
+
+| | Anthropic's endpoint for its own models | Ollama 0.40.21, on the machine |
+|---|---|---|
+| The model | `claude-haiku-5-5` | `qwen3:4b` |
+| The client | Anthropic's SDK, as a client of the kind [above](#make-the-call-yourself) | OpenAI's SDK, pointed at Ollama's address |
+
+With both:
 
 - A plain reply, with a system prompt of two parts.
 - Usage: none with nothing asked for, and counted with `stream_options: { include_usage: true }`.
 - The tool loop: a call told in pieces, its result, and an answer. Two calls in one turn came one after the other, each whole before the next began.
 - A reply cut short by its token limit ended as `length`.
 - A shape with a name and `strict`: the answer was the JSON asked for.
-- A picture as its bytes was read.
-- A setting OpenAI's types do not have was sent as it is, and taken.
+- A setting OpenAI's types do not have was sent as it is, and not refused.
 
-What that vendor did of its own, which another may not:
+Where the two differed, which is what a third may do either way:
 
-- **It refused a call left with no result,** with an error that named the call. The provider's filling-in is what a history with such a call needs.
-- **It took an id of 11 characters and one of 73, and refused one that held a space, a slash and a colon.** Its ids are letters, digits, `_` and `-`.
-- **It refused a text file sent as a `file` part.** It takes pictures and text.
-- **It sent no field of its own in a reply,** so `unread` was empty in every reply.
+| | Anthropic's endpoint | Ollama |
+|---|---|---|
+| A history with a call left unanswered, sent as it is | Refused, with an error that named the call | Taken |
+| A call's id | Letters, digits, `_` and `-`. One of 73 characters was taken. One with a space, a slash and a colon was refused | Every one tried was taken, that one included |
+| A field of its own in a reply | None | `reasoning` in each piece, and `timings` at the end. Both were kept as `unread`, and neither was a part of the turn |
+| A count of tokens read from a cache | None given | Given, and read as `usage.cacheRead` |
+| A picture as its bytes | Read | Refused: the model tried reads none |
+| A text file sent as a `file` part | Refused | Refused |
+
+The provider's filling-in of an unanswered call is what the first needs, and the second takes it.
 
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - OpenAI's own API. Nothing here has been run against it.
 - A call to a custom tool.
 - A refusal, and a reply stopped by a content filter.
-- A field a vendor adds of its own.
-- A count of cached tokens and of reasoning tokens. That they are counted within `prompt_tokens` and `completion_tokens` is from OpenAI's account of them.
+- A count of reasoning tokens. Neither vendor gave one.
 - One history across this provider, Anthropic's and OpenAI's, each way.
 
-Not tried at all: any other vendor, and sound in or out, which the provider passes over.
+Not tried at all: any vendor but these two, and sound in or out, which the provider passes over.
