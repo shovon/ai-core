@@ -738,6 +738,8 @@ For a real one:
 - Text, reasoning and tool input may be yielded in pieces. Every other part the library names is yielded whole.
 - A kind of part of your own may be yielded in pieces too. Export the rule that joins them beside your provider (see [A part of your own, in pieces](#a-part-of-your-own-in-pieces)).
 - To tell of a tool call as it is written, yield `tool_input` parts for it, one after another with nothing between them, and then the call itself directly after. The call is still yielded whole, and the pieces are yours to leave out.
+- Your API may never give a call whole, only its pieces. Put the call together yourself, and yield it before you tell of the next one: a whole call takes the place of its pieces only where it comes directly after them.
+- A call's input may not be the JSON it should be, when the model wrote it wrong or the reply was cut short. Yield the call all the same, with the text as its input, so that it is still there to be answered.
 - A history may hold `tool_input` parts whose call never arrived. Leave them out of what you send, as you do reasoning.
 - If your model says where its words came from, yield a `source` part directly after the text it supports, whole, with a `span`: the length of that text as you yielded it. Put what only your API knows of it in its `details`, under your provider's name. Send your own sources back if your API takes them, and leave out everyone else's.
   - Sending one back, put it on the text it supports as `supported` reads it, which may be more than one text part. Read that text from the turn, not from what you send: a part you leave out still ends it, and so does another provider's source.
@@ -752,6 +754,10 @@ For a real one:
 - Where your API needs something a part does not have, such as a name for a file or for a shape, read it from the part's `settings` under your provider's name. Make none up. Refuse a part that does not say it, before anything is sent, with an error that says what is needed and where it goes.
 - Anything only your API understands that is a part of its own travels as a `native` part carrying your provider's name. Send your own native parts back and leave out everyone else's, so one history can pass between providers.
 - Close each turn with an `end` chunk. Besides the reason and usage, say the response's `id` and `model` if your API gives them, and put whatever else it says of the response in the end's `details`, under your provider's name. Keep it plain JSON, with nothing undefined in it, and leave the content out. `append` keeps all of it on the turn.
+- Say usage on an `end` only where your API said it. If your API tells it only when a setting asks, do not ask on the caller's behalf: show the setting.
+- If the form of API you speak is one that several vendors serve, give your provider no name of its own. Let it be made under the name of whoever serves the API, so that no vendor's settings and parts are taken for another's.
+  - A reply from such a vendor may hold a field you do not know. Read nothing from it, and lose none of it: keep it in the end's `details`, as it came.
+- Where your API has no place for something, such as a file in a tool's result or a second answer to one request, refuse the request before anything is sent. Move nothing to somewhere it was not, and drop nothing without a word.
 - Build what you send from the fields you know. Never forward a part whole.
 - A tool may carry your API's own settings for it, in its `settings` under your provider's name. They are addressed to you alone, so you may send them as they are. Take the tool's name, description and schema from the tool itself, after them, so nothing there can replace them. Ignore an entry under any other name.
 - `fitToolIds` rewrites tool-call ids your API cannot accept, and `answerToolCalls` gives a result to any call that has none. Both return a copy and leave the history as it was.

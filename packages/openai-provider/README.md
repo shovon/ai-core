@@ -38,7 +38,7 @@ Everything the library's README says of a provider holds for this one: streaming
 OpenAI has two APIs that do this job. The provider speaks the Responses API, which is the one OpenAI advises for new work, and the one where all its API can do is in reach.
 
 - The call is the SDK's `client.responses.create`, for a reply that streams.
-- Chat Completions is another dialect, and is not read here. Most other vendors that serve "an API like OpenAI's" serve that one.
+- Chat Completions is another dialect, and is not read here. Most other vendors that serve "an API like OpenAI's" serve that one. [`@ai-patterns/chat-completions-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/chat-completions-provider/README.md) is the provider for it.
 
 ## Settings
 
@@ -248,7 +248,7 @@ const reply = acme({ messages, settings: { acme: { model: "acme-large" } } });
 - The provider reads its settings under that name, and what it yields goes by it: every `native` part, and each entry in a `details`. An error it throws begins with it.
 - `openai` is what `named("openai")` gives. The types take the name: `OpenAIRequest<"acme">`, `OpenAIMessage<"acme">`, `OpenAIOut<"acme">`.
 - One history can pass between the vendor's provider and OpenAI's. Each sends back its own reasoning and leaves out the other's, and a call the other made goes as a plain function's.
-- This is for the Responses API. A vendor that serves only Chat Completions is not reached by it.
+- This is for the Responses API. A vendor that serves only Chat Completions is not reached by it, and is by [`@ai-patterns/chat-completions-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/chat-completions-provider/README.md).
 
 ## Make the call yourself
 

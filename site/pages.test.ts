@@ -93,9 +93,22 @@ const openai: Source = {
   ].join("\n"),
 };
 
-const made = site({ start, guide, agent, observer, fallback, anthropic, openai });
+const chat: Source = {
+  file: "packages/chat-completions-provider/README.md",
+  text: [
+    "# Chat Completions",
+    "",
+    "For OpenAI's own models, see [the other](https://github.com/shovon/ai-patterns/blob/main/packages/openai-provider/README.md#settings).",
+    "",
+    "## The name",
+    "",
+    "Text.",
+  ].join("\n"),
+};
+
+const made = site({ start, guide, agent, observer, fallback, anthropic, openai, chat });
 const page = (path: string) =>
-  [made.start, ...made.guide, ...made.agent, ...made.observer, ...made.fallback, ...made.anthropic, ...made.openai].find(
+  [made.start, ...made.guide, ...made.agent, ...made.observer, ...made.fallback, ...made.anthropic, ...made.openai, ...made.chat].find(
     (known) => known.path === path,
   )!;
 
@@ -118,6 +131,7 @@ test("each package's README is a folder of pages of its own", () => {
   assert.deepEqual(made.fallback.map((known) => known.path), ["fallback/index", "fallback/when-the-first-fails"]);
   assert.deepEqual(made.anthropic.map((known) => known.path), ["anthropic/index", "anthropic/betas"]);
   assert.deepEqual(made.openai.map((known) => known.path), ["openai/index", "openai/settings"]);
+  assert.deepEqual(made.chat.map((known) => known.path), ["chat-completions/index", "chat-completions/the-name"]);
   assert.match(page("agent/index").text, /\[the loop\]\(\/guide\/the-loop\)/);
 });
 
@@ -140,6 +154,7 @@ test("a link to a heading inside a section leads to that heading on the section'
 test("a full address of another README in the repo leads to the site", () => {
   assert.match(page("guide/the-loop").text, /\[betas\]\(\/anthropic\/betas\)/);
   assert.match(page("openai/index").text, /\[Anthropic's\]\(\/anthropic\/betas\)/);
+  assert.match(page("chat-completions/index").text, /\[the other\]\(\/openai\/settings\)/);
   assert.match(page("observer/index").text, /\[an agent\]\(\/agent\/a-tool\)/);
   assert.match(page("fallback/index").text, /\[trace it\]\(\/observer\/trace-a-provider\)/);
 });
@@ -162,7 +177,7 @@ test("a link out of the repo is left as it is", () => {
 
 test("a link to a heading that is not there throws, and says which", () => {
   const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
-  assert.throws(() => site({ start, guide: broken, agent, observer, fallback, anthropic, openai }), /packages\/conversation\/README\.md links to #no-such-heading/);
+  assert.throws(() => site({ start, guide: broken, agent, observer, fallback, anthropic, openai, chat }), /packages\/conversation\/README\.md links to #no-such-heading/);
 });
 
 test("a link to the site by its full address leads to the same page from within", () => {

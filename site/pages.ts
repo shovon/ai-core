@@ -19,6 +19,7 @@ export type Site = {
   fallback: Page[];
   anthropic: Page[];
   openai: Page[];
+  chat: Page[];
 };
 
 /** Where the site is read on the web, for a link to it from a README. */
@@ -163,6 +164,7 @@ export const site = (readmes: {
   fallback: Source;
   anthropic: Source;
   openai: Source;
+  chat: Source;
 }): Site => {
   const sources = Object.values(readmes);
   const start = onePage(readmes.start, "index", onTheStartPage);
@@ -172,7 +174,8 @@ export const site = (readmes: {
   const fallback = pagePerSection(readmes.fallback, "fallback");
   const anthropic = pagePerSection(readmes.anthropic, "anthropic");
   const openai = pagePerSection(readmes.openai, "openai");
-  const cuts = [start, ...guide, ...agent, ...observer, ...fallback, ...anthropic, ...openai];
+  const chat = pagePerSection(readmes.chat, "chat-completions");
+  const cuts = [start, ...guide, ...agent, ...observer, ...fallback, ...anthropic, ...openai, ...chat];
 
   const finished = ({ path, title, text, file }: Cut): Page => ({
     path,
@@ -188,5 +191,6 @@ export const site = (readmes: {
     fallback: fallback.map(finished),
     anthropic: anthropic.map(finished),
     openai: openai.map(finished),
+    chat: chat.map(finished),
   };
 };
