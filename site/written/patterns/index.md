@@ -6,6 +6,7 @@ A provider is a function. It takes a request and streams a reply. So a function 
 |---|---|
 | [An agent](/patterns/an-agent) | A model that is asked again and again, with its tool calls answered in between |
 | [Sub-agents](/patterns/sub-agents) | An agent that hands work to other agents |
+| [Watching a sub-agent](/patterns/watching-a-sub-agent) | A provider whose every step is handed to a function of yours as well |
 | [A pipeline](/patterns/a-pipeline) | Several providers in a row, each asked what the one before answered |
 | [A router](/patterns/a-router) | One provider chosen for each request |
 | [A fallback](/patterns/a-fallback) | A second provider for when the first fails or declines |

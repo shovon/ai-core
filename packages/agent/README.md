@@ -231,8 +231,9 @@ Four things are true of every agent, whatever its model says. Each is tested in 
 - **A call that is not its own passes outward as it was made.** It is left in the history with no result. An agent around this one does the same with what is not its own. So a call reaches the first agent that has a runner for it, or else the caller.
 - **Stopped where it is waiting and asked again, it comes to the same end.** Fold its stream onto the history, stop once a turn has ended, with none, some or all of that turn's calls answered, and ask again with what was folded. The history comes out as it would have had it never been stopped. So a history can be stored in the middle of a run. This holds for a model that says the same of the same history.
 
-## Three limits
+## Limits
 
 - **An unfinished turn is to be left out of what is sent back.** The last of those four holds between turns and between results. A turn whose stream stopped before its end is still in the folded history, as a message from the model with no `end`. Asked again with it there, the run does not come to the same end. Take that message off first.
+- **A sub-agent's work is not in its caller's stream.** An agent used as a tool's runner gives its caller an answer, and nothing of the steps it took or what they cost. [Watching a sub-agent](https://shovon.github.io/ai-patterns/patterns/watching-a-sub-agent) is a wrapper of a few lines that hands both to a function of yours.
 - **A sub-agent that stops to wait has no answer.** An agent used as a tool's runner, with `text(researcher(...))`, is run to its end. If it leaves a call waiting, `text` throws, and the model that called it reads a failure. Carrying on later would need somewhere for the sub-agent's own history to live, and nothing here keeps one.
 - **Every tool needs a name of its own.** Two of an agent's tools with one name are refused when the agent is made. One of its own and one of the request's are refused when it is asked, and that includes an agent around an agent, because the outer one's tools reach the inner one as the request's. An agent used as a tool of another is asked with a request of its own, so the two may share a name.
