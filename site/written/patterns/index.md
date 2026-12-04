@@ -5,6 +5,7 @@ A provider is a function. It takes a request and streams a reply. So a function 
 | Page | What it makes |
 |---|---|
 | [An agent](/patterns/an-agent) | A model that is asked again and again, with its tool calls answered in between |
+| [Around an agent](/patterns/around-an-agent) | A function of yours around an agent's model, its tools or the agent itself, to see or change what each does |
 | [Sub-agents](/patterns/sub-agents) | An agent that hands work to other agents |
 | [Watching a sub-agent](/patterns/watching-a-sub-agent) | A provider whose every step is handed to a function of yours as well |
 | [A pipeline](/patterns/a-pipeline) | Several providers in a row, each asked what the one before answered |
