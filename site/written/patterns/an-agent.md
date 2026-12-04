@@ -4,9 +4,11 @@ An agent is a model that is asked again and again, with its tool calls answered 
 
 The agent it makes can be asked, read and handed on exactly as a model can.
 
+This one pattern is in the library. The loop below is `looping` from [`@ai-patterns/agent`](/agent/), shown as that package has it, and [the same, from the package](#the-same-from-the-package) is the agent that package makes from it.
+
 ## The loop
 
-<<< ./looping.ts#looping
+<<< ../../../packages/agent/looping.ts#looping
 
 - It yields everything as it comes: each chunk of each of the model's turns, and each tool result.
 - It begins from whatever the history is waiting on. A history that was stored with calls still waiting is carried on from.
@@ -47,9 +49,18 @@ When the model calls a tool the agent has no answer for, the agent stops and lea
 
 <<< ./an-agent.test.ts#waiting
 
+## The same, from the package
+
+`agent` is the loop with those three things filled in from what you give it: a model, its instructions, and its tools, each tool written whole.
+
+<<< ./an-agent.test.ts#package
+
+- It has one rule the researcher above does not. What a request asks is added to the agent's own, its instructions and its tools both, where the researcher replaces them.
+- [The package's own pages](/agent/) say everything else it decides.
+
 ## Changing it
 
-The loop is yours, so every rule is an edit to it:
+Copy the loop and it is yours, so every rule is an edit to it:
 
 - Stop after so many requests, by counting them.
 - Answer calls one at a time, by awaiting each in turn.

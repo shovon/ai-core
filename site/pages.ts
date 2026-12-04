@@ -11,7 +11,7 @@ export type Source = { file: string; text: string };
 /** A page of the site. `path` is from the site's root, with no ending: `guide/the-loop`. */
 export type Page = { path: string; title: string; text: string };
 
-export type Site = { start: Page; guide: Page[]; anthropic: Page[] };
+export type Site = { start: Page; guide: Page[]; agent: Page[]; anthropic: Page[] };
 
 /** Where the site is read on the web, for a link to it from a README. */
 const onTheWeb = "https://shovon.github.io/ai-patterns/";
@@ -146,13 +146,14 @@ export const writtenIn = (
     .sort((a, b) => place(a) - place(b) || a.path.localeCompare(b.path));
 };
 
-/** The pages made from the three READMEs. */
-export const site = (readmes: { start: Source; guide: Source; anthropic: Source }): Site => {
+/** The pages made from the four READMEs. */
+export const site = (readmes: { start: Source; guide: Source; agent: Source; anthropic: Source }): Site => {
   const sources = Object.values(readmes);
   const start = onePage(readmes.start, "index", onTheStartPage);
   const guide = pagePerSection(readmes.guide, "guide");
+  const agent = pagePerSection(readmes.agent, "agent");
   const anthropic = pagePerSection(readmes.anthropic, "anthropic");
-  const cuts = [start, ...guide, ...anthropic];
+  const cuts = [start, ...guide, ...agent, ...anthropic];
 
   const finished = ({ path, title, text, file }: Cut): Page => ({
     path,
@@ -160,5 +161,10 @@ export const site = (readmes: { start: Source; guide: Source; anthropic: Source 
     text: relink(text, (target) => leadsTo(target, file, sources, cuts)),
   });
 
-  return { start: finished(start), guide: guide.map(finished), anthropic: anthropic.map(finished) };
+  return {
+    start: finished(start),
+    guide: guide.map(finished),
+    agent: agent.map(finished),
+    anthropic: anthropic.map(finished),
+  };
 };

@@ -10,7 +10,7 @@ import {
   toolResult,
   type ToolSpec,
 } from "@ai-patterns/conversation";
-import { looping, type Answer } from "./looping.ts";
+import { looping, type Answer } from "@ai-patterns/agent";
 import type { Model } from "./stand-ins.ts";
 
 const lookUpTool = {

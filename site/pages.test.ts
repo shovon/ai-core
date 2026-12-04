@@ -49,8 +49,14 @@ const anthropic: Source = {
   text: ["# Anthropic", "", "For [the guide](../conversation/README.md).", "", "## Betas", "", "Text."].join("\n"),
 };
 
-const made = site({ start, guide, anthropic });
-const page = (path: string) => [made.start, ...made.guide, ...made.anthropic].find((known) => known.path === path)!;
+const agent: Source = {
+  file: "packages/agent/README.md",
+  text: ["# Agent", "", "Built on [the loop](../conversation/README.md#the-loop).", "", "## A tool", "", "Text."].join("\n"),
+};
+
+const made = site({ start, guide, agent, anthropic });
+const page = (path: string) =>
+  [made.start, ...made.guide, ...made.agent, ...made.anthropic].find((known) => known.path === path)!;
 
 test("the start page keeps the opening and the chosen sections", () => {
   assert.equal(made.start.path, "index");
@@ -63,6 +69,12 @@ test("a README becomes an opening page and a page for each section", () => {
   assert.deepEqual(made.guide.map((known) => known.path), ["guide/index", "guide/the-loop", "guide/settings"]);
   assert.deepEqual(made.guide.map((known) => known.title), ["The guide", "The loop", "Settings"]);
   assert.deepEqual(made.guide.map(address), ["/guide/", "/guide/the-loop", "/guide/settings"]);
+});
+
+test("each package's README is a folder of pages of its own", () => {
+  assert.deepEqual(made.agent.map((known) => known.path), ["agent/index", "agent/a-tool"]);
+  assert.deepEqual(made.anthropic.map((known) => known.path), ["anthropic/index", "anthropic/betas"]);
+  assert.match(page("agent/index").text, /\[the loop\]\(\/guide\/the-loop\)/);
 });
 
 test("a section's heading becomes its page's title, and the headings under it rise with it", () => {
@@ -103,7 +115,7 @@ test("a link out of the repo is left as it is", () => {
 
 test("a link to a heading that is not there throws, and says which", () => {
   const broken = { ...guide, text: `${guide.text}\n\nSee [nothing](#no-such-heading).` };
-  assert.throws(() => site({ start, guide: broken, anthropic }), /packages\/conversation\/README\.md links to #no-such-heading/);
+  assert.throws(() => site({ start, guide: broken, agent, anthropic }), /packages\/conversation\/README\.md links to #no-such-heading/);
 });
 
 test("a link to the site by its full address leads to the same page from within", () => {
