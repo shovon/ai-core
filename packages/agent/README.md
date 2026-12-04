@@ -92,6 +92,7 @@ const weather = tool(
 - **The second is its runner.** Its input is typed from the schema, and is read by the schema before the runner is given it. It gives back a promise of what `toolResult` takes: text and file parts, in order.
 - **A runner that throws** gives the model a failure to read, and the agent goes on.
 - **The request's `signal`** is the runner's second argument, to cancel what it has started.
+- **The call itself** is its third. Its `id` tells one run from another, even two with the same input, and it is the id of the result in the history. So what a run did can be kept under the call it was done for.
 - **`Tool<S>`** is the type of what `tool` gives back: `{ spec, run }`, and nothing more.
 
 The two halves stay separate values underneath. For a loop of your own, `specsOf` gives the list a request is sent, and `runnersOf` gives the table of what runs each, as [`Runs`](https://github.com/shovon/ai-patterns/blob/main/packages/conversation/README.md#change-the-loop) describes it:

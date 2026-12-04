@@ -16,6 +16,7 @@ import {
   type End,
   type Part,
   type Takes,
+  type ToolCall,
 } from "@ai-patterns/conversation";
 import { agent, tool } from "@ai-patterns/agent";
 import { leadModel, researcherModel } from "./stand-ins.ts";
@@ -61,7 +62,11 @@ const researcher = agent(
 
 /** A lead whose one tool hands each task to `ask`, and gives back its answer. */
 const leadWith = (
-  ask: (task: string, signal?: AbortSignal) => Promise<string>,
+  ask: (
+    task: string,
+    signal: AbortSignal | undefined,
+    call: ToolCall,
+  ) => Promise<string>,
 ) =>
   agent(
     leadModel,
@@ -77,7 +82,10 @@ const leadWith = (
             required: ["task"],
           },
         },
-        async ({ task }, signal) => [textPart(await ask(task, signal))],
+        // A runner is given the call as well: the third thing here.
+        async ({ task }, signal, call) => [
+          textPart(await ask(task, signal, call)),
+        ],
       ),
     ],
   );
@@ -116,16 +124,17 @@ assert.deepEqual(of("What is the capital of France?"), [
 // #endregion see
 
 // #region keep
-const runs: { task: string; work: readonly AnyMessage[] }[] = [];
+// What each researcher did, under the id of the call it was done for.
+const runs = new Map<string, readonly AnyMessage[]>();
 
-const keeping = leadWith(async (task, signal) => {
+const keeping = leadWith(async (task, signal, call) => {
   // A history of this run's own, begun with the task and folded as it goes.
   let work: readonly AnyMessage[] = [user(textPart(task))];
   const inView = watched(researcher, (chunk) => {
     work = append(work, chunk);
   });
   const answer = await text(inView({ messages: work, signal }));
-  runs.push({ task, work });
+  runs.set(call.id, work);
   return answer;
 });
 
@@ -140,26 +149,30 @@ assert.deepEqual(
   ["user", "model", "tool", "model"],
 );
 
-// Each run's history: the task, a call, its result, the answer.
-assert.equal(runs.length, 2);
-for (const run of runs)
+// Each call the lead made leads to what was done for it: the task, a call,
+// its result, the answer.
+const made = history.flatMap((message) =>
+  message.from === "model" ? message.content.filter(isToolCall) : [],
+);
+assert.deepEqual(
+  made.map((call) => call.id),
+  ["peru", "france"],
+);
+for (const call of made)
   assert.deepEqual(
-    run.work.map((message) => message.from),
+    runs.get(call.id)!.map((message) => message.from),
     ["user", "model", "tool", "model"],
   );
 
 // The lead's history counts the lead's two requests alone. Each stand-in
 // turn costs 5 tokens of output, and the researchers made four more.
-const theirs = runs.map((run) => totalUsage(run.work).output);
+const theirs = made.map((call) => totalUsage(runs.get(call.id)!).output);
 assert.equal(totalUsage(history).output, 10);
-assert.equal(theirs[0]! + theirs[1]!, 20);
+assert.deepEqual(theirs, [10, 10]);
 // #endregion keep
 
-// Each run is kept under its own task.
-assert.deepEqual(runs.map((run) => run.task).sort(), [
-  "What is the capital of France?",
-  "What is the capital of Peru?",
-]);
+// Two runs, and no more: one for each call.
+assert.equal(runs.size, 2);
 
 // What comes out is what went in: watching changes nothing that is read.
 const unwatched = leadWith((task, signal) =>

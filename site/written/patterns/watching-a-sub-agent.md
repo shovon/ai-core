@@ -30,15 +30,15 @@ The wrapper goes around the researcher, inside the lead's tool. It is made for e
 
 ## Keep what it did
 
-A sub-agent's stream folds onto a history as any stream does. Give each run a history of its own, and what it did can be stored, shown later, or counted:
+A sub-agent's stream folds onto a history as any stream does. Give each run a history of its own, kept under the id of the call it was done for, and what it did can be stored, shown later, or counted:
 
 <<< ./watching-a-sub-agent.test.ts#keep
 
 - `text` still reads the answer, and still throws unless the researcher finished.
+- A runner is given the call as well as its input. The call's id is on the call and on its result in the lead's history, so each one leads to its run, even where two calls have the same task.
 - `totalUsage` over the lead's history is a third of what was spent here. The rest is in the two runs.
 
 ## Where it stops
 
 - **It tells your program, and not whoever reads the lead.** What was seen goes where `see` sends it. It is beside the lead's stream, and not in it.
-- **A run is known by its task, and not by its call.** A tool's runner is given the call's input, and not the call. Two runs given the same task can be told apart only by the order they began in.
 - **It sees chunks, and nothing beneath them.** What was sent over the wire is not there: see [What it cannot see](/patterns/tracing#what-it-cannot-see).
