@@ -135,13 +135,7 @@ assert.deepEqual(history, plain);
 // #endregion change
 
 // #region reported
-type Run = {
-  id: string;
-  name: string;
-  input: unknown;
-  gave?: Output;
-  threw?: unknown;
-};
+type Run = { name: string; input: unknown; gave?: Output; threw?: unknown };
 
 /** `known`, with every run of it handed to `see` as well. */
 const reported = <S extends ToolSpec>(
@@ -149,11 +143,10 @@ const reported = <S extends ToolSpec>(
   see: (run: Run) => void,
 ): Tool<S> => ({
   spec: known.spec,
-  run: async (input, signal, call) => {
-    // The call's id is the id of its result in the history.
-    const run = { id: call.id, name: known.spec.name, input };
+  run: async (input, signal) => {
+    const run = { name: known.spec.name, input };
     try {
-      const gave = await known.run(input, signal, call);
+      const gave = await known.run(input, signal);
       see({ ...run, gave });
       return gave;
     } catch (threw) {
@@ -173,7 +166,6 @@ const lost = [user(textPart("What is the capital of Atlantis?"))];
 const failed = await folded(watchful, lost);
 
 assert.deepEqual(runs[0], {
-  id: "look-What is the capital of Peru?",
   name: "look_up",
   input: { about: "the capital of Peru" },
   gave: [textPart("Lima")],
@@ -194,10 +186,10 @@ const guarded = <S extends ToolSpec>(
   allow: (name: string, input: unknown) => Promise<boolean>,
 ): Tool<S> => ({
   spec: known.spec,
-  run: async (input, signal, call) => {
+  run: async (input, signal) => {
     if (!(await allow(known.spec.name, input)))
       throw new Error(`${known.spec.name} was not allowed`);
-    return known.run(input, signal, call);
+    return known.run(input, signal);
   },
 });
 
