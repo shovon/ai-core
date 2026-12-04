@@ -18,7 +18,6 @@ import {
   type Runs,
   type Takes,
   type TextPart,
-  type ToolCall,
   type ToolResult,
   type ToolSpec,
 } from "@ai-patterns/conversation";
@@ -32,49 +31,27 @@ export { looping, type Answer };
 // side by side. The two halves stay separate values underneath: `specsOf`
 // and `runnersOf` give each back, for a loop of your own.
 
-/**
- * A tool: what the model is told of it, and what runs a call to it.
- *
- * The runner is given three things: the call's input, read by the schema; the
- * request's signal, to cancel what it starts; and the call itself, whose id
- * tells one run from another and is the id of the result in the history.
- */
+/** A tool: what the model is told of it, and what runs a call to it. */
 export type Tool<S extends ToolSpec> = {
   spec: S;
-  run: (
-    input: Infer<S["schema"]>,
-    signal: AbortSignal | undefined,
-    call: ToolCall,
-  ) => Promise<Output>;
+  run: (input: Infer<S["schema"]>, signal?: AbortSignal) => Promise<Output>;
 };
 
 type AnyTool = {
   spec: ToolSpec;
-  run: (
-    input: never,
-    signal: AbortSignal | undefined,
-    call: ToolCall,
-  ) => Promise<Output>;
+  run: (input: never, signal?: AbortSignal) => Promise<Output>;
 };
 type SpecsOf<T extends readonly AnyTool[]> = {
   readonly [I in keyof T]: T[I] extends { spec: infer S extends ToolSpec }
     ? S
     : never;
 };
-type Runners<T extends readonly ToolSpec[]> = Runs<
-  T,
-  [signal: AbortSignal | undefined, call: ToolCall]
->;
-type Run = (
-  input: unknown,
-  signal: AbortSignal | undefined,
-  call: ToolCall,
-) => Promise<Output>;
+type Runners<T extends readonly ToolSpec[]> = Runs<T, [signal?: AbortSignal]>;
+type Run = (input: unknown, signal?: AbortSignal) => Promise<Output>;
 
 /**
  * A schema and its runner as one value. The runner's input is typed from the
- * schema, which needs no `as const` here. A runner takes as many of its three
- * arguments as it needs: the input, the signal, the call.
+ * schema, which needs no `as const` here.
  */
 export const tool = <const S extends ToolSpec>(
   spec: S,
@@ -93,8 +70,7 @@ export const runnersOf = <const T extends readonly AnyTool[]>(tools: T) =>
 
 /**
  * What answers a call to one of `specs`, for `looping`: the call's input is
- * read by the tool's schema and given to its runner in `table`, with the
- * request's signal and the call itself.
+ * read by the tool's schema and given to its runner in `table`.
  *
  * - A call to any other tool gets no answer, and so is left waiting.
  * - A runner that throws gives a failure for the model to read.
@@ -110,10 +86,7 @@ export const answering =
     // out from these same specs.
     const run = (table as Record<string, Run>)[spec.name]!;
     try {
-      return toolResult(
-        call,
-        await run(parse(spec.schema, call.input), signal, call),
-      );
+      return toolResult(call, await run(parse(spec.schema, call.input), signal));
     } catch (error) {
       if (isSchemaError(error)) throw error;
       signal?.throwIfAborted();

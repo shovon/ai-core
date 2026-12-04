@@ -5,7 +5,7 @@
 | Where it goes | What it is given |
 |---|---|
 | Around the model, inside the agent | Every request the agent makes, as it is sent |
-| Around a tool | Every run of that tool: its call, its input, and what it gave back or threw |
+| Around a tool | Every run of that tool: its input, and what it gave back or threw |
 | Around the agent | Everything that comes out of it: every chunk of every turn, and every tool result |
 
 Each can look, and each can change what it is given. None of them is in the library, and none needs anything from `agent`.
@@ -42,7 +42,6 @@ A tool is `{ spec, run }` and nothing more. So a tool with its runner inside ano
 <<< ./around-an-agent.test.ts#reported
 
 - **The error is the point.** The model is told the error's message, and so that is all the history holds. `see` is given the error itself, with its class and its stack.
-- **A run is reported under its call's id.** A runner is given the call as well as its input. The same id is on the call and on its result in the stream, so what was seen here joins to what is read there, even for two calls with the same input.
 - It goes around each tool where the agent is made. `tools.map((known) => reported(known, see))` does a whole list, at the cost of each tool's own type.
 - How long a run took is two lines more: the time before, and the time after.
 
@@ -70,8 +69,9 @@ What comes out of an agent is a stream, and a function around it can stop readin
 
 | | Why |
 |---|---|
+| Which call a run of a tool belongs to | A runner is given the call's input, and not the call. The stream shows calls and results by their ids, and a function around a tool shows runs. Nothing joins the two |
 | Anything from a tool while it runs | A runner gives back one result, at its end. It cannot add to the stream. This is also why a sub-agent's work is not in the stream of the agent that called it |
 | A result that is more than its content | A failure that holds a file, or a provider's settings on the result, needs an `Answer` written by hand, for [`looping`](/agent/the-loop) |
 | The two checks of tools' names | They are in `agent`'s body. An agent without them is [a copy of it](/agent/what-it-decides) |
 
-The first two are one gap, seen two ways: a tool's code speaks to the loop through one value, given back once.
+The first three are one gap, seen three ways: a tool's code speaks to the loop through one value, given back once.
