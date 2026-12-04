@@ -10,6 +10,14 @@ This page brings that work into view, and changes no agent to do it:
 
 It rests on one habit: an agent is given what it hands work to.
 
+What does it is `open`, `heard` and `inView`, in `@ai-patterns/observer`. This page shows that package's source. Use them from there, or copy one from here and change it.
+
+```sh
+npm install @ai-patterns/conversation @ai-patterns/observer
+```
+
+[Observer](/observer/) is the package's own pages, and [What each decides](/observer/what-each-decides) lists every rule the three have.
+
 ## The agents
 
 A researcher, and a lead that hands tasks to it. The lead takes its researcher as an argument. Neither holds a line about being watched:
@@ -20,11 +28,11 @@ A researcher, and a lead that hands tasks to it. The lead takes its researcher a
 
 Something done inside a tool is a part of its own kind. It holds who did it, and one chunk of what they did:
 
-<<< ./in-view.ts#work
+<<< ../../../packages/observer/in-view.ts#work
 
 An agent that can be heard is made inside `open`, behind a closure that holds `say`:
 
-<<< ./in-view.ts#open
+<<< ../../../packages/observer/in-view.ts#open
 
 - Its stream is the agent's own, whether or not anybody is listening.
 - What is said goes to whoever asked to hear, by a field on the request. Where nobody asked, it goes nowhere.
@@ -32,7 +40,7 @@ An agent that can be heard is made inside `open`, behind a closure that holds `s
 
 `heard` goes around a provider, and says whatever that provider does. What it gives back cannot be told from what it was given:
 
-<<< ./in-view.ts#heard
+<<< ../../../packages/observer/in-view.ts#heard
 
 ## Put together
 
@@ -63,7 +71,7 @@ A reader that wants to see asks with `inView`. What was done for the lead then c
 
 This is `inView`. It asks the provider to be heard, and reads the two together:
 
-<<< ./in-view.ts#in-view
+<<< ../../../packages/observer/in-view.ts#in-view
 
 - What was said before a failure comes out before the failure does.
 - A reader that leaves early is not kept waiting. What is running inside is told to stop, by a signal on the request, and stops if it listens to it.

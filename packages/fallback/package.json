@@ -1,0 +1,42 @@
+{
+  "name": "@ai-patterns/fallback",
+  "version": "0.0.0",
+  "description": "A second provider for when the first cannot answer, for @ai-patterns/conversation: one for a provider that fails, and one for a provider that declines.",
+  "license": "MIT",
+  "homepage": "https://shovon.github.io/ai-patterns/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shovon/ai-core.git",
+    "directory": "packages/fallback"
+  },
+  "type": "module",
+  "types": "./dist/fallback.d.ts",
+  "//": "Inside this workspace the package is run as source, through the `@ai-patterns/source` condition, so nothing here needs a build. What is published is `dist/`, built by `prepack`.",
+  "exports": {
+    ".": {
+      "@ai-patterns/source": "./fallback.ts",
+      "types": "./dist/fallback.d.ts",
+      "default": "./dist/fallback.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node -C @ai-patterns/source --test \"*.test.mts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@ai-patterns/conversation": "^0.2.0"
+  },
+  "devDependencies": {
+    "@ai-patterns/anthropic-provider": "*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

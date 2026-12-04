@@ -18,7 +18,15 @@ Two things are true of every one of them:
 - **What it makes is a provider.** So anything made on one page can be handed to the function on another: an agent to a router, a fallback to an agent, a pipeline to a pipeline.
 - **Whoever is handed one cannot tell what is inside.** `text`, `collect` and `append` read its stream as they read a model's. Code that takes a provider takes any of these.
 
-One of them is in the library: an agent is `@ai-patterns/agent`, and its page shows that package's source. The rest are not. Each is a few lines, shown whole, for you to copy and change. Every example is run as a test, against the library as it is.
+Some of them are in the library, and the page of each shows its package's source:
+
+| Package | What is in it | Its pages |
+|---|---|---|
+| [`@ai-patterns/agent`](/agent/) | The loop, and an agent made from it | [An agent](/patterns/an-agent) |
+| [`@ai-patterns/observer`](/observer/) | `traced`, and `open`, `heard` and `inView` | [Tracing](/patterns/tracing), [Watching a sub-agent](/patterns/watching-a-sub-agent) |
+| [`@ai-patterns/fallback`](/fallback/) | `fallback` and `unlessRefused` | [A fallback](/patterns/a-fallback) |
+
+The rest are not. Each is a few lines, shown whole, for you to copy and change. So is what the packages hold: a page is there to teach how one works, and the package is for once you know. Every example is run as a test, against the library as it is.
 
 ## What they share
 

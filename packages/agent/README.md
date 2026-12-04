@@ -196,7 +196,7 @@ const mine: typeof model = (request) =>
 
 That is `agent`, without its two checks of the tools' names. Four rules need no copy at all, and [Around an agent](https://shovon.github.io/ai-patterns/patterns/around-an-agent) shows these and more, each as a function of a few lines:
 
-- **Watching it** is a function around a provider, as [Tracing](https://shovon.github.io/ai-patterns/patterns/tracing) shows.
+- **Watching it** is a function around a provider: `traced`, in [`@ai-patterns/observer`](https://github.com/shovon/ai-patterns/blob/main/packages/observer/README.md#trace-a-provider). [Tracing](https://shovon.github.io/ai-patterns/patterns/tracing) shows it whole.
 - **A limit on turns** is a function around it too: one that stops reading after so many turns have ended. Asked again later, the agent carries on from where it was stopped.
 - **Asking before a call runs** is [a tool with no runner](#ask-a-person-first).
 - **Answering the calls of a turn one at a time** is a function around each runner: one that waits for the runner before it to finish. The loop still starts them together, and they run in the order the model made the calls.
@@ -234,6 +234,6 @@ Four things are true of every agent, whatever its model says. Each is tested in 
 ## Limits
 
 - **An unfinished turn is to be left out of what is sent back.** The last of those four holds between turns and between results. A turn whose stream stopped before its end is still in the folded history, as a message from the model with no `end`. Asked again with it there, the run does not come to the same end. Take that message off first.
-- **A sub-agent's work is not in its caller's stream.** An agent used as a tool's runner gives its caller an answer, and nothing of the steps it took or what they cost. [Watching a sub-agent](https://shovon.github.io/ai-patterns/patterns/watching-a-sub-agent) brings both into view for a reader that asks, with no agent changed.
+- **A sub-agent's work is not in its caller's stream.** An agent used as a tool's runner gives its caller an answer, and nothing of the steps it took or what they cost. [`@ai-patterns/observer`](https://github.com/shovon/ai-patterns/blob/main/packages/observer/README.md) brings both into view for a reader that asks, with no agent changed, and [Watching a sub-agent](https://shovon.github.io/ai-patterns/patterns/watching-a-sub-agent) shows how.
 - **A sub-agent that stops to wait has no answer.** An agent used as a tool's runner, with `text(researcher(...))`, is run to its end. If it leaves a call waiting, `text` throws, and the model that called it reads a failure. Carrying on later would need somewhere for the sub-agent's own history to live, and nothing here keeps one.
 - **Every tool needs a name of its own.** Two of an agent's tools with one name are refused when the agent is made. One of its own and one of the request's are refused when it is asked, and that includes an agent around an agent, because the outer one's tools reach the inner one as the request's. An agent used as a tool of another is asked with a request of its own, so the two may share a name.

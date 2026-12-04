@@ -1,4 +1,4 @@
-// The site's entry point. The four READMEs are read here, cut into pages, and
+// The site's entry point. The six READMEs are read here, cut into pages, and
 // written to `pages/`, which is what VitePress builds. What is in `written/`
 // goes there too, as it is: the pages written for the site alone, and the
 // files they show. A folder of `written/` is a group in the sidebar. `pages/` is made anew each time and is not checked in: to
@@ -21,6 +21,8 @@ const readmes = {
   start: "README.md",
   guide: "packages/conversation/README.md",
   agent: "packages/agent/README.md",
+  observer: "packages/observer/README.md",
+  fallback: "packages/fallback/README.md",
   anthropic: "packages/anthropic-provider/README.md",
 };
 
@@ -35,10 +37,15 @@ const make = () => {
     start: read(readmes.start),
     guide: read(readmes.guide),
     agent: read(readmes.agent),
+    observer: read(readmes.observer),
+    fallback: read(readmes.fallback),
     anthropic: read(readmes.anthropic),
   });
   const fromReadmes = new Map(
-    [cut.start, ...cut.guide, ...cut.agent, ...cut.anthropic].map((page) => [`${page.path}.md`, page.text]),
+    [cut.start, ...cut.guide, ...cut.agent, ...cut.observer, ...cut.fallback, ...cut.anthropic].map((page) => [
+      `${page.path}.md`,
+      page.text,
+    ]),
   );
   const asWritten = held(own);
   for (const file of asWritten.keys())
@@ -71,6 +78,8 @@ export default defineConfig({
     nav: [
       { text: "Guide", link: address(made.guide[0]!) },
       { text: "Agent", link: address(made.agent[0]!) },
+      { text: "Observer", link: address(made.observer[0]!) },
+      { text: "Fallback", link: address(made.fallback[0]!) },
       { text: "Anthropic", link: address(made.anthropic[0]!) },
       { text: "Patterns", link: address(made.patterns) },
       { text: "Write a provider", link: "/guide/write-a-provider" },
@@ -79,6 +88,8 @@ export default defineConfig({
       { text: "Start", link: address(made.start) },
       { text: "Guide", items: made.guide.map(entry) },
       { text: "Agent", items: made.agent.map(entry) },
+      { text: "Observer", items: made.observer.map(entry) },
+      { text: "Fallback", items: made.fallback.map(entry) },
       { text: "Anthropic", items: made.anthropic.map(entry) },
       { text: "Patterns", link: address(made.patterns), items: made.each.map(entry) },
       { text: "A closer look", items: made.closer.map(entry) },

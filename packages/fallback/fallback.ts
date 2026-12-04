@@ -1,0 +1,35 @@
+// A second provider for when the first cannot answer. There are two cases,
+// and they are not written the same way: a provider that fails throws, and
+// one that declines ends its turn with `refusal`.
+//
+// Each is a function from two providers to one, over
+// `@ai-patterns/conversation`'s types alone, and nothing is kept between
+// calls. The site's page "A fallback" shows both, for a reader to copy and
+// change.
+
+// #region fallback
+import type { Part, Takes } from "@ai-patterns/conversation";
+
+/** `first`, or `second` when `first` fails before it has said anything. */
+export const fallback =
+  <R extends { signal?: AbortSignal }, Out extends Part>(
+    first: Takes<R, Out>,
+    second: Takes<R, Out>,
+  ): Takes<R, Out> =>
+  async function* (request) {
+    let said = false;
+    try {
+      for await (const chunk of first(request)) {
+        said = true;
+        yield chunk;
+      }
+    } catch (error) {
+      // What was already shown cannot be taken back, and neither can
+      // a request you cancelled.
+      if (said || request.signal?.aborted) throw error;
+      yield* second(request);
+    }
+  };
+// #endregion fallback
+
+export { unlessRefused } from "./unless-refused.ts";

@@ -1,0 +1,43 @@
+{
+  "name": "@ai-patterns/observer",
+  "version": "0.0.0",
+  "description": "What lets you see what a provider does, for @ai-patterns/conversation: a tracer for what goes in and comes out, and a way to read an agent with its sub-agents' work in view.",
+  "license": "MIT",
+  "homepage": "https://shovon.github.io/ai-patterns/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shovon/ai-core.git",
+    "directory": "packages/observer"
+  },
+  "type": "module",
+  "types": "./dist/observer.d.ts",
+  "//": "Inside this workspace the package is run as source, through the `@ai-patterns/source` condition, so nothing here needs a build. What is published is `dist/`, built by `prepack`.",
+  "exports": {
+    ".": {
+      "@ai-patterns/source": "./observer.ts",
+      "types": "./dist/observer.d.ts",
+      "default": "./dist/observer.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node --eval \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "test": "node -C @ai-patterns/source --test \"*.test.mts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@ai-patterns/conversation": "^0.2.0"
+  },
+  "devDependencies": {
+    "@ai-patterns/agent": "*",
+    "@ai-patterns/anthropic-provider": "*",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}

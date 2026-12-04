@@ -1,6 +1,8 @@
-// What the page "Watching a sub-agent" is made of: an agent made behind a
-// closure, something to hear it with, and a way for a reader to ask to see.
-// It needs two types of the library's, and nothing of `@ai-patterns/agent`.
+// What brings the work done inside an agent's tools into view: an agent made
+// behind a closure, something to hear a provider with, and a way for a reader
+// to ask to see. It needs two types of `@ai-patterns/conversation`, and
+// nothing of `@ai-patterns/agent`. The site's page "Watching a sub-agent"
+// shows each part of this file, for a reader to copy and change.
 
 // #region work
 import type { Part, Takes } from "@ai-patterns/conversation";
