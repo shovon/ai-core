@@ -19,7 +19,7 @@ const said = await text(
 );
 ```
 
-- **`first` and `second` are any two providers that take the same request.** Two models, two agents, or one of each.
+- **`first` and `second` are any two providers.** Two models, two agents, or one of each, and of one vendor or [of two](#two-vendors).
 - **It keeps nothing.** Each request is tried from the start, with `first`.
 - **It knows no vendor.** The request reaches whichever is asked as it was given.
 - **It has no options.** [What each decides](#what-each-decides) lists every rule there is. For another rule, copy the few lines from [A fallback](https://shovon.github.io/ai-patterns/patterns/a-fallback), which shows them whole.
@@ -67,6 +67,39 @@ Each is a provider made from providers, so one goes inside the other. This gives
 const either = fallback(unlessRefused(first, second), second);
 ```
 
+## Two vendors
+
+The two need not be alike. What a fallback gives back takes a request that both take, and gives the parts of either. So one vendor's model can stand behind another's:
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
+import { text, textPart, user } from "@ai-patterns/conversation";
+import { anthropic } from "@ai-patterns/anthropic-provider";
+import { openai } from "@ai-patterns/openai-provider";
+import { fallback, unlessRefused } from "@ai-patterns/fallback";
+
+const claude = anthropic(new Anthropic());
+const gpt = openai(new OpenAI());
+
+// Claude, or GPT when Claude fails or declines.
+const either = fallback(unlessRefused(claude, gpt), gpt);
+
+const said = await text(
+  either({
+    messages: [user(textPart("What is the capital of Peru?"))],
+    settings: {
+      anthropic: { model: "claude-opus-5-5", max_tokens: 64000 },
+      openai: { model: "gpt-5.5" },
+    },
+  }),
+);
+```
+
+- **The request says each vendor's settings, under each vendor's name.** A provider reads the entry under its own name and ignores the other. Leave one vendor's out, and the request is refused by its type.
+- **The stream gives the parts of whichever answered.** It is folded as any stream is, and what was folded goes back through the same fallback: each provider sends its own vendor what that vendor said, and leaves out what only the other understands.
+- **Nothing here names a vendor.** It holds of any two providers, whatever each one's request and parts are.
+
 ## What each decides
 
 | | `fallback` | `unlessRefused` |
@@ -92,10 +125,11 @@ These are tested, for providers that answer, fail at once, and fail after they h
 
 - **A first that answers is read as it is.** `fallback(first, second)` gives `first`'s chunks, one for one, and `second` is never asked. So does `unlessRefused`, for a first that does not decline.
 - **A provider that fails at once changes nothing.** `fallback(failing, other)` is read as `other` is.
+- **Two that are not alike go behind one.** With providers that take different requests and give different parts, the fallback takes a request both take and gives the parts of either.
 - **Three fall back the same way however they are paired.** `fallback(fallback(a, b), c)` is read as `fallback(a, fallback(b, c))` is. So the order of a list is all that matters.
 
 ## Limits
 
 - **A fallback does not know why the first failed.** A request that is refused for what it holds, such as one that is too long, is sent to `second` as it was, and may fail there too.
-- **`second` has to take the request `first` takes.** A request holds one provider's settings under that provider's name, and any other provider ignores them. Two vendors behind one fallback each need their own entry in `settings`.
+- **The request has to be one both take.** For [two vendors](#two-vendors) that is one that says both vendors' settings. That pairing has been asked of the compiler with Anthropic's provider and OpenAI's. It has not been run against both APIs.
 - **Nothing is retried.** `first` is asked once. Asking it again after a wait is a function of your own.

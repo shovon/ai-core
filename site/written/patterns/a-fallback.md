@@ -38,6 +38,10 @@ So this one holds the first one's chunks back until they have all come:
 
 Anthropic can do this on its side, for its own models, and then nothing is held back. See [Fallbacks](/anthropic/betas#fallbacks).
 
+## Two vendors
+
+Neither function asks that the two be alike. What it gives back takes a request that both take, and gives the parts of either. So Claude can have GPT behind it, with each vendor's settings on the request under its own name: [Two vendors](/fallback/two-vendors) has it whole.
+
 ## Both at once
 
 Each is a provider made from providers, so one goes inside the other:
