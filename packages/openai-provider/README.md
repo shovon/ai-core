@@ -1,0 +1,300 @@
+# @ai-patterns/openai-provider
+
+OpenAI's API as a provider for [`@ai-patterns/conversation`](https://github.com/shovon/ai-patterns/blob/main/packages/conversation/README.md). OpenAI's SDK is yours to install, and the provider is made with a client from it: OpenAI's own, or the one for [Azure](#openai-on-azure). Another vendor's API that works like OpenAI's gets [a provider under its own name](#another-vendors-api-that-works-like-openais).
+
+```sh
+npm install @ai-patterns/conversation @ai-patterns/openai-provider openai
+```
+
+```ts
+import OpenAI from "openai";
+import { collect, pendingToolCalls, textPart, toolResult, user, type ToolSpec } from "@ai-patterns/conversation";
+import { openai, type OpenAIMessage } from "@ai-patterns/openai-provider";
+
+// A provider is a function. This one is OpenAI's.
+const gpt = openai(new OpenAI());
+const settings = { openai: { model: "gpt-5.5" } };
+
+const clock = {
+  name: "clock",
+  description: "The current time, as ISO 8601.",
+  schema: { type: "object", properties: {} },
+} as const satisfies ToolSpec;
+
+const messages: OpenAIMessage[] = [user(textPart("What time is it?"))];
+
+for (;;) {
+  messages.push(...(await collect(gpt({ messages, tools: [clock], settings }))));
+  const calls = pendingToolCalls(messages);
+  if (calls.length === 0) break;
+  messages.push({ from: "tool", content: calls.map((call) => toolResult(call, [textPart(new Date().toISOString())])) });
+}
+```
+
+Everything the library's README says of a provider holds for this one: streaming, the loop, structured outputs, files, sources and cancelling. What follows is what is OpenAI's own.
+
+## Which of OpenAI's APIs
+
+OpenAI has two APIs that do this job. The provider speaks the Responses API, which is the one OpenAI advises for new work, and the one where all its API can do is in reach.
+
+- The call is the SDK's `client.responses.create`, for a reply that streams.
+- Chat Completions is another dialect, and is not read here. Most other vendors that serve "an API like OpenAI's" serve that one.
+
+## Settings
+
+The provider is made with a client and nothing else. OpenAI's settings go on each request, in `settings`, under OpenAI's name.
+
+```ts
+const answer = await text(
+  gpt({
+    messages: [user(textPart("Write a haiku about rain."))],
+    settings: { openai: { model: "gpt-5.5", reasoning: { effort: "low" }, max_output_tokens: 2000 } },
+  }),
+);
+```
+
+- The entry is everything `responses.create` takes besides `input`, `instructions` and `stream`. Among it are `model`, `reasoning`, `include`, `store`, `previous_response_id`, `tool_choice` and `max_output_tokens`, and `tools` for [the tools OpenAI defines](#openais-own-tools). It is the SDK's own type, so a setting OpenAI adds later needs nothing but a newer SDK.
+- The entry is sent as it is. The provider fills nothing in, and keeps nothing from one request to the next.
+- A request with no entry for OpenAI is refused before anything is sent: there is no model to send it to.
+- What the request is comes from the request: its messages, its system prompt and a function you define cannot be set there. A `shape` on the request is used in place of a `format` in `text`.
+- The system prompt goes as OpenAI's `instructions`, which is one string. Its parts are joined exactly. No hint is read on a system part, since `instructions` has nowhere to put one.
+
+Sharing settings is ordinary TypeScript, as [the library's README shows](https://github.com/shovon/ai-patterns/blob/main/packages/conversation/README.md#settings).
+
+## Reasoning, and what OpenAI keeps
+
+- What the model says of its working is a `reasoning` part, for showing. To receive its text, ask for a summary: `reasoning: { summary: "auto" }`.
+- The reasoning item itself is a `native` part under OpenAI's name. It goes back to OpenAI as it came, and no other provider is sent it.
+- OpenAI stores each response unless told not to, with `store: false`. The provider says neither: what a request does not say is OpenAI's default.
+- A history can be sent whole with `store: false`. In what was tried, a reasoning item came with its `encrypted_content` whether or not `include: ["reasoning.encrypted_content"]` asked for it, and went back without complaint.
+- To let OpenAI hold the conversation instead, pass `previous_response_id` or `conversation`, and send only the new messages. The id is the last turn's `id`. The library holds no state for this: both are settings.
+
+## Tools
+
+A tool you define goes in the request's `tools`, as with any provider. It may carry OpenAI's own settings for it, in its `settings`, under OpenAI's name.
+
+```ts
+import type { OpenAITool } from "@ai-patterns/openai-provider";
+
+const readFileTool = {
+  name: "read_file",
+  description: "Read a UTF-8 text file.",
+  schema: { type: "object", properties: { path: { type: "string" } }, required: ["path"], additionalProperties: false },
+  settings: { openai: { strict: true } },
+} as const satisfies OpenAITool;
+```
+
+- The entry takes every setting OpenAI's API has for a function, such as `strict` and `defer_loading`. It is sent as it is. What the tool is, its name, description and schema, comes from the tool.
+- With no `strict` said, the field is left out and OpenAI decides. It took a schema that its strict mode refuses, and called the tool.
+- With `strict: true`, OpenAI refuses a schema whose objects are not closed, or that has a property that may be left out. A tool's schema is sent as you wrote it.
+- A call's id may be anything from 1 to 64 characters. An id from another provider that is longer is replaced on the way out, in the call and in its result. The history keeps the original.
+- OpenAI refuses a history in which a call has no result. A call left without one is given a result on the way out that says it was not run.
+- A call whose input the model never finished, or wrote wrongly, keeps that input as the text it is. `parse` then refuses it, and the model can be told.
+
+### OpenAI's own tools
+
+OpenAI defines tools of its own. They go in OpenAI's settings, as `tools`, and are sent as they are, before the request's.
+
+```ts
+const searching = { model: "gpt-5.5", tools: [{ type: "web_search" }] } satisfies OpenAISettings;
+```
+
+Those OpenAI runs, such as web search, file search, the code interpreter and MCP:
+
+- What each did is a `native` part, in the order it happened. They are not yours to run: `pendingToolCalls` does not return them. They go back to OpenAI as they came.
+- A shell in a container of OpenAI's is among them.
+- A request from an MCP server for approval, and a tool search that you are to carry out, are `native` parts too. Answering one takes an item the library has no part for, so [make the call yourself](#make-the-call-yourself).
+
+Those you run are each a `tool_call` like any other. Run it and answer with `toolResult`:
+
+| The tool | The call's `name` | The call's `input` | What the result is sent as |
+|---|---|---|---|
+| A custom tool, `{ type: "custom" }` | The tool's own | The text the model wrote, a string | Its text and files, as a function's |
+| The shell, `{ type: "shell", environment: { type: "local" } }` | `shell` | `{ commands, timeout_ms, max_output_length }` | What each command gave, from the result's `settings` |
+| `{ type: "apply_patch" }` | `apply_patch` | `{ type, path, diff }` | Its text, as `completed`, or as `failed` for an error |
+| `{ type: "computer" }` | `computer` | The list of actions | Its first file, as the screenshot |
+
+- The kind of call is in the call's `details`, under OpenAI's name, with the rest of what OpenAI said of it. It goes back with the call, and the result is sent as the kind its call was. You write it nowhere. It has to stay on the call in your history.
+- OpenAI takes a shell call's result as what each command wrote and how it ended, which text and files cannot say. Put it in the result's `settings`, under OpenAI's name, as `output`. The provider makes none up: a shell result without it is refused, with an error that says where it goes. The result's content is not sent.
+
+  ```ts
+  const result = {
+    ...toolResult(call, []),
+    settings: { openai: { output: [{ stdout: "", stderr: "not found\n", outcome: { type: "exit", exit_code: 127 } }] } },
+  };
+  ```
+
+- A computer result's acknowledged safety checks go there too, as `acknowledged_safety_checks`.
+- None has a schema of yours for `parse` to check its input against.
+- Sent to another provider, such a call is a call to a tool by that name. A custom tool's input is a string, which another vendor may refuse.
+
+## Structured outputs
+
+A request's `shape` is sent as OpenAI's `json_schema` format, with the schema as you wrote it. OpenAI asks two things of a shape that the library's `shape` does not say. Both go in the shape's `settings`, under OpenAI's name, and are sent as they are.
+
+```ts
+const reply = gpt({
+  messages,
+  shape: { schema: triage, settings: { openai: { name: "triage", strict: true } } },
+  settings,
+});
+```
+
+- **`name`.** OpenAI takes no format without one. The provider makes none up: a shape with no name is refused before anything is sent, with an error that says where the name goes.
+- **`strict`.** Whether the model is held to the schema. It is sent only if you say it. With none said, OpenAI took the format as strict.
+- In strict mode OpenAI takes a narrower schema than the library does, and its API's error says what is wrong and where:
+  - The whole answer is an object.
+  - Every object is closed with `additionalProperties: false`, and every property it lists is required.
+  - Every schema says its type, names its values with `enum`, or lists its alternatives. A `const` needs a `type` beside it, and a list says what its items are.
+- The schema style [the library's README gives](https://github.com/shovon/ai-patterns/blob/main/packages/conversation/README.md#structured-outputs) is one strict mode takes.
+- For any other schema, say `strict: false`. The model is asked for the schema and not held to it. `parse` checks the answer either way.
+- `description` goes there too.
+
+A request made for any provider may hold a shape with no name for OpenAI. The type takes it, so `gpt` with its settings filled in fits wherever a provider is asked for, and the request is refused when it is sent. To send it, the function of yours that fills in the settings can name the shape as well:
+
+```ts
+import type { PortableMessage, Provider } from "@ai-patterns/conversation";
+
+const provider: Provider<PortableMessage, OpenAIOut> = (request) =>
+  gpt({
+    ...request,
+    shape: request.shape && { ...request.shape, settings: { openai: { name: "answer" } } },
+    settings: { openai: { model: "gpt-5.5" } },
+  });
+```
+
+## Files
+
+- A JPEG, PNG, GIF or WebP goes as an image. Any other file goes as a file, and which kinds OpenAI reads is its API's to say. A PDF, a text file and a CSV were read.
+- Bytes go as a data URL, and a link as the link.
+- OpenAI takes the bytes of a file that is no image only with a name, and a file part has none. Say it in the file's `settings`, under OpenAI's name, as `filename`:
+
+  ```ts
+  const report = { ...file("application/pdf", bytes), settings: { openai: { filename: "report.pdf" } } };
+  ```
+
+  - The provider makes none up. Such a file with no name is refused before anything is sent, with an error that says where the name goes.
+  - The name is read wherever the file is, inside a tool result too.
+  - An image needs none, and neither does a file given by link.
+  - What the name was changed nothing in what was tried: `file` did as well as `report.pdf`.
+- A file's `settings` may also say `detail`, for how closely it is looked at, and `prompt_cache_breakpoint`. A text part of a user message takes `prompt_cache_breakpoint` too. These are hints: they are read on the parts of a user message, not inside a tool result, and nothing is sent for one that is not said.
+- A tool result may hold files. With text alone it is sent as one string.
+
+### A picture the model draws
+
+With `{ type: "image_generation" }` among OpenAI's tools, the model can draw.
+
+- The picture arrives whole, as a `file` part in the turn. Its `details`, under OpenAI's name, hold the rest of what OpenAI said of the drawing, such as the prompt as OpenAI revised it.
+- Sent back to OpenAI, the two are put together again as the drawing it was, so the model can be asked to change it.
+- Any other provider is handed a file.
+- A drawing that failed holds no picture, and is a `native` part.
+- OpenAI's API takes no other file in a model turn. A history in which another provider's model made one is refused, with an error that says so.
+
+## Sources
+
+Where an answer cites what a search found, or a file, each citation is a `source` part.
+
+- OpenAI tells of a citation once its passage is written. The source is yielded then, after the text so far.
+- Its `span` reaches from where the passage begins to the end of the text yielded so far. In what was tried, that was the passage, and at most a line break that came in the same piece.
+- Its `details`, under OpenAI's name, hold the annotation as OpenAI gave it, with where the passage begins and ends. OpenAI counts whole characters there, where a string's `length` counts most emoji as two. The `span` is counted as a string's `length` counts.
+- A citation of a file names a place and no passage, and has no `span`.
+- No source is sent back: the text goes back to OpenAI as plain words.
+
+## How a turn ends
+
+| What OpenAI says | `end` |
+|---|---|
+| The response completed | `stop` |
+| It completed, and a message holds a refusal | `refusal` |
+| Incomplete: `max_output_tokens` | `length` |
+| Incomplete: `content_filter` | `refusal` |
+| Incomplete, for a reason the provider has no name for | `unknown` |
+| The response failed | The stream throws |
+
+- A refusal is the model's own words for why it declined. They are text in the turn.
+- A stream that stops before OpenAI says how the response ended throws. No `end` is made up.
+- A model's text carries, in its `details` under OpenAI's name, the id and the phase of the message it is from. A phase goes back to OpenAI with the text.
+- `usage.input` is OpenAI's `input_tokens`, which already counts the tokens read from a cache. `usage.reasoning` is counted within `usage.output`.
+- The turn's `details`, under OpenAI's name, hold the response as OpenAI ended it: `turn.details?.openai?.usage`, `service_tier`, `incomplete_details` and the rest. It is the API's own object as it came, without its output. OpenAI repeats the request's instructions and tools there, so a stored turn holds them too.
+
+## OpenAI on Azure
+
+The provider asks a client for one thing, the call it makes. The SDK's `AzureOpenAI` has it.
+
+```ts
+import { AzureOpenAI } from "openai";
+import { openai } from "@ai-patterns/openai-provider";
+
+const gpt = openai(new AzureOpenAI({ endpoint, apiVersion }));
+```
+
+- The settings are addressed to `openai`, and what comes back goes by that name: the models are OpenAI's there.
+- The type is exported as `OpenAIClient`. Anything with that one call is one, such as a client of yours that wraps the SDK's.
+
+## Another vendor's API that works like OpenAI's
+
+Some vendors serve an API that takes and gives what OpenAI's Responses API does. The provider for one is made by `named`, under the vendor's name:
+
+```ts
+import OpenAI from "openai";
+import { named } from "@ai-patterns/openai-provider";
+
+const { provider, params, read } = named("acme");
+const acme = provider(new OpenAI({ baseURL: "https://api.acme.example/v1", apiKey: process.env.ACME_API_KEY }));
+
+const reply = acme({ messages, settings: { acme: { model: "acme-large" } } });
+```
+
+- The provider reads its settings under that name, and what it yields goes by it: every `native` part, and each entry in a `details`. An error it throws begins with it.
+- `openai` is what `named("openai")` gives. The types take the name: `OpenAIRequest<"acme">`, `OpenAIMessage<"acme">`, `OpenAIOut<"acme">`.
+- One history can pass between the vendor's provider and OpenAI's. Each sends back its own reasoning and leaves out the other's, and a call the other made goes as a plain function's.
+- This is for the Responses API. A vendor that serves only Chat Completions is not reached by it.
+
+## Make the call yourself
+
+The provider is two functions put together, and both are exported. `params` makes what OpenAI's SDK is asked from a request. `read` makes the library's parts from the events of the SDK's stream.
+
+```ts
+import { params, read } from "@ai-patterns/openai-provider";
+
+// What `openai(client)` does with a request, once its stream is first read:
+const parts = read(await client.responses.create(params(request), { signal: request.signal }));
+```
+
+- `read` takes any async iterable of the stream's events, and nothing else. So it reads what `client.responses.stream` returns, with its listeners, and what `client.responses.retrieve(id, { stream: true })` gives for a response run in the background.
+- The second argument to the call is the SDK's own options for one request: headers, a timeout, retries.
+- To reach an event `read` makes nothing of, such as a partial image, read the events on their way in:
+
+  ```ts
+  const watched = async function* (events: OpenAIStream) {
+    for await (const event of events) {
+      if (event.type === "response.image_generation_call.partial_image") show(event.partial_image_b64);
+      yield event;
+    }
+  };
+  const parts = read(watched(await client.responses.create(params(request))));
+  ```
+
+- To send an item the library has no part for, add it to what `params` made: `{ ...body, input: [...body.input, item] }`.
+- `client.responses.compact` and the Realtime API are other calls, and are not made here.
+
+## What has been tried
+
+Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of the SDK:
+
+- A plain reply, the tool loop, and the loop with `store: false`, with and without reasoning.
+- What a call's id may be, and that a call with no result is refused.
+- That `input_tokens` counts cached tokens.
+- A shape with `strict` said and not said, and each rule above for what strict mode takes.
+- A picture with no `detail` said, a PDF, a text file and a CSV as bytes, each with a name and without, a PDF by link, and a picture in a tool result.
+- Web search, with its citations.
+- A custom tool, the shell run locally, and `apply_patch`, each through the loop with a made-up result.
+- A picture drawn by the image tool, and sent back in the next request.
+
+Checked only with the SDK's `fetch` replaced, never against a live API:
+
+- A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
+- A refusal, a response left incomplete, and a response that failed.
+- A citation of a file.
+- The Azure client, and a provider under another name.
+- One history across this provider and Anthropic's. Whether Anthropic takes a call id OpenAI made, or OpenAI one of Anthropic's in a real history, was tried only as far as the id's form.
