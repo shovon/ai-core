@@ -25,7 +25,7 @@ const readmes = {
 };
 
 /** The pages of `written/patterns`, in the order the sidebar lists them. A page not named here comes after these. */
-const patternsInOrder = ["index", "an-agent", "sub-agents", "watching-a-sub-agent", "a-pipeline", "a-router", "a-fallback", "tracing"];
+const patternsInOrder = ["index", "an-agent", "around-an-agent", "sub-agents", "watching-a-sub-agent", "a-pipeline", "a-router", "a-fallback", "tracing"];
 
 const read = (file: string): Source => ({ file, text: readFileSync(join(repo, file), "utf8") });
 

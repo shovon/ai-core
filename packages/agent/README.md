@@ -194,7 +194,7 @@ const mine: typeof model = (request) =>
   });
 ```
 
-That is `agent`, without its two checks of the tools' names. Four rules need no copy at all:
+That is `agent`, without its two checks of the tools' names. Four rules need no copy at all, and [Around an agent](https://shovon.github.io/ai-patterns/patterns/around-an-agent) shows these and more, each as a function of a few lines:
 
 - **Watching it** is a function around a provider, as [Tracing](https://shovon.github.io/ai-patterns/patterns/tracing) shows.
 - **A limit on turns** is a function around it too: one that stops reading after so many turns have ended. Asked again later, the agent carries on from where it was stopped.

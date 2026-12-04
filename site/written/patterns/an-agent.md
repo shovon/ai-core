@@ -67,3 +67,5 @@ Copy the loop and it is yours, so every rule is an edit to it:
 - Ask before a call runs, in `answer`.
 
 [Change the loop](/guide/change-the-loop) shows each of these on the `for` loop, and they read the same here.
+
+None of the three needs a copy when the agent is made by `agent`. [Around an agent](/patterns/around-an-agent) does each with a function around the agent, or around one of its tools.
