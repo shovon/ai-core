@@ -52,12 +52,13 @@ The whole of the rest is in [the README of `@ai-patterns/conversation`](packages
 | [`@ai-patterns/observer`](packages/observer/README.md) | What lets you see what a provider does, with the provider left as it was: a tracer, and a way to read an agent with its sub-agents' work in view. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/observer) |
 | [`@ai-patterns/fallback`](packages/fallback/README.md) | A second provider for when the first fails or declines. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/fallback) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
+| [`@ai-patterns/openai-provider`](packages/openai-provider/README.md) | OpenAI's Responses API as a provider. OpenAI's SDK is yours to install. | Not yet |
 
-All five are ES modules, with their types included.
+All six are ES modules, with their types included.
 
 ## Write your own provider
 
-A provider is one function, and the one for Anthropic uses nothing that yours could not: from the library, it imports only what `@ai-patterns/conversation` exports. A provider for another vendor is a package of your own, under any name, with no need to be added here.
+A provider is one function, and the ones for Anthropic and OpenAI use nothing that yours could not: from the library, each imports only what `@ai-patterns/conversation` exports. A provider for another vendor is a package of your own, under any name, with no need to be added here.
 
 [Write a provider](packages/conversation/README.md#write-a-provider) says what one has to do. The first example there is a whole provider in four lines, which is all a test needs.
 

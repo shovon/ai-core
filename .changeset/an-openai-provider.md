@@ -1,0 +1,25 @@
+---
+"@ai-patterns/openai-provider": minor
+---
+
+A new package: OpenAI's Responses API as a provider. OpenAI's SDK is yours to install.
+
+```ts
+import OpenAI from "openai";
+import { text, textPart, user } from "@ai-patterns/conversation";
+import { openai } from "@ai-patterns/openai-provider";
+
+const gpt = openai(new OpenAI());
+
+const answer = await text(
+  gpt({
+    messages: [user(textPart("Write a haiku about rain."))],
+    settings: { openai: { model: "gpt-5.5" } },
+  }),
+);
+```
+
+- It is made with a client and nothing else. OpenAI's settings go on each request, under `settings.openai`, and are sent as they are.
+- `params` and `read` are its two halves, for making the call yourself. `named` makes the same provider under another vendor's name.
+- Reasoning, and what OpenAI's own tools did, are `native` parts that go back to OpenAI as they came. A call to a tool of OpenAI's that you run, such as the shell, is a `tool_call` like any other.
+- A history made with Anthropic's provider can be sent to this one, and the other way.
