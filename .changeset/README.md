@@ -2,7 +2,7 @@
 
 A changeset is a small file in this folder. It says which published packages a change affects, how big the change is for each, and what to tell the people who use them. [Changesets](https://changesets.dev) turns the files into version numbers and changelogs.
 
-The published packages are `@ai-patterns/conversation` and `@ai-patterns/anthropic-provider`. A pull request that changes neither needs no changeset.
+The published packages are `@ai-patterns/conversation`, `@ai-patterns/agent` and `@ai-patterns/anthropic-provider`. A pull request that changes none of them needs no changeset.
 
 ## Add one
 
@@ -37,7 +37,7 @@ While there are changesets in this folder, it keeps a pull request open called "
 
 - It raises each package's version by the biggest change named for it.
 - It writes the summaries into each package's `CHANGELOG.md`.
-- When `@ai-patterns/conversation` moves out of the range the provider depends on, it rewrites that range and gives the provider a patch release.
+- When `@ai-patterns/conversation` moves out of the range the provider or `@ai-patterns/agent` depends on, it rewrites that range and gives that package a patch release.
 - It brings `package-lock.json` up to date.
 - It deletes the changesets it used.
 

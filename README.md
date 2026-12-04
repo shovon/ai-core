@@ -39,16 +39,19 @@ for (;;) {
 }
 ```
 
-The whole of it is in [the README of `@ai-patterns/conversation`](packages/conversation/README.md): streaming, the full loop, structured output, files, sources and caching. [The documentation site](https://shovon.github.io/ai-patterns/) says the same, a page to a subject.
+That loop is also a function, for when you would sooner not write it: [`@ai-patterns/agent`](packages/agent/README.md) makes an agent of a model, its instructions and its tools, and what it gives back is a provider like any other.
+
+The whole of the rest is in [the README of `@ai-patterns/conversation`](packages/conversation/README.md): streaming, the full loop, structured output, files, sources and caching. [The documentation site](https://shovon.github.io/ai-patterns/) says the same, a page to a subject.
 
 ## Packages
 
 | Package | What it is | Published |
 | --- | --- | --- |
 | [`@ai-patterns/conversation`](packages/conversation/README.md) | The values and functions: parts, messages, the one interface a provider fits, and the pieces of a tool loop. No dependencies. | [On npm](https://www.npmjs.com/package/@ai-patterns/conversation) |
+| [`@ai-patterns/agent`](packages/agent/README.md) | A model, its instructions and its tools as one provider: the tool loop as a function, and an agent made from it. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/agent) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
 
-Both are ES modules, with their types included.
+All three are ES modules, with their types included.
 
 ## Write your own provider
 
@@ -58,7 +61,7 @@ A provider is one function, and the one for Anthropic uses nothing that yours co
 
 ## What is left out
 
-There is no agent loop, nothing that runs a tool, and no retrieval, persistence or scheduling. Those are your code. [What is not here](packages/conversation/README.md#what-is-not-here) has the full list.
+`@ai-patterns/conversation` has no agent loop and nothing that runs a tool. Both are in `@ai-patterns/agent`, which is a few lines over it, for you to use or to copy and change. There is no retrieval, persistence or scheduling anywhere: those are your code. [What is not here](packages/conversation/README.md#what-is-not-here) has the full list.
 
 ## Working on it
 
@@ -75,7 +78,7 @@ Inside the workspace the packages are read as source, so none of those needs a b
 
 A package in the workspace depends on them as `"*"`, and reads them as source by naming the `@ai-patterns/source` condition: `node -C @ai-patterns/source`, `customConditions` in a tsconfig, or `resolve.conditions` in Vite. Without the condition they are read from `dist/`.
 
-The documentation site is made by [`site/`](site), which is not part of the workspace: it has a lockfile of its own, so run `npm install` there too. Most of its pages are cut from the READMEs each time it is built, so what such a page says is changed in the README it came from. A page written for the site alone is in `site/written/`, beside a test file that holds the examples it shows. In `site/`, `npm run dev` shows the site as you write, and `npm run build` makes it.
+The documentation site is made by [`site/`](site), which is not part of the workspace: it has a lockfile of its own, so run `npm install` there too. It reads the packages as source, and they find one another through the workspace's install, so that comes first. Most of its pages are cut from the READMEs each time it is built, so what such a page says is changed in the README it came from. A page written for the site alone is in `site/written/`, beside a test file that holds the examples it shows. In `site/`, `npm run dev` shows the site as you write, and `npm run build` makes it.
 
 A pull request that changes a published package says so with a changeset: run `npx changeset` and commit the file it writes. [.changeset/README.md](.changeset/README.md) says how big a change to call it.
 

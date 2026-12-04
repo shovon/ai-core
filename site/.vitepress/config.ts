@@ -1,4 +1,4 @@
-// The site's entry point. The three READMEs are read here, cut into pages, and
+// The site's entry point. The four READMEs are read here, cut into pages, and
 // written to `pages/`, which is what VitePress builds. What is in `written/`
 // goes there too, as it is: the pages written for the site alone, and the
 // files they show. A folder of `written/` is a group in the sidebar. `pages/` is made anew each time and is not checked in: to
@@ -20,6 +20,7 @@ const own = fileURLToPath(new URL("../written", import.meta.url));
 const readmes = {
   start: "README.md",
   guide: "packages/conversation/README.md",
+  agent: "packages/agent/README.md",
   anthropic: "packages/anthropic-provider/README.md",
 };
 
@@ -30,8 +31,15 @@ const read = (file: string): Source => ({ file, text: readFileSync(join(repo, fi
 
 /** Read the READMEs and what is in `written/`, write the pages they make, and give the pages back. */
 const make = () => {
-  const cut = site({ start: read(readmes.start), guide: read(readmes.guide), anthropic: read(readmes.anthropic) });
-  const fromReadmes = new Map([cut.start, ...cut.guide, ...cut.anthropic].map((page) => [`${page.path}.md`, page.text]));
+  const cut = site({
+    start: read(readmes.start),
+    guide: read(readmes.guide),
+    agent: read(readmes.agent),
+    anthropic: read(readmes.anthropic),
+  });
+  const fromReadmes = new Map(
+    [cut.start, ...cut.guide, ...cut.agent, ...cut.anthropic].map((page) => [`${page.path}.md`, page.text]),
+  );
   const asWritten = held(own);
   for (const file of asWritten.keys())
     if (fromReadmes.has(file)) throw new Error(`written/${file} is where a page cut from a README goes.`);
@@ -62,6 +70,7 @@ export default defineConfig({
     outline: [2, 3],
     nav: [
       { text: "Guide", link: address(made.guide[0]!) },
+      { text: "Agent", link: address(made.agent[0]!) },
       { text: "Anthropic", link: address(made.anthropic[0]!) },
       { text: "Patterns", link: address(made.patterns) },
       { text: "Write a provider", link: "/guide/write-a-provider" },
@@ -69,6 +78,7 @@ export default defineConfig({
     sidebar: [
       { text: "Start", link: address(made.start) },
       { text: "Guide", items: made.guide.map(entry) },
+      { text: "Agent", items: made.agent.map(entry) },
       { text: "Anthropic", items: made.anthropic.map(entry) },
       { text: "Patterns", link: address(made.patterns), items: made.each.map(entry) },
       { text: "A closer look", items: made.closer.map(entry) },

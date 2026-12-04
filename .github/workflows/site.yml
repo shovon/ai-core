@@ -45,6 +45,13 @@ jobs:
           node-version: 26
           package-manager-cache: false
 
+      # The site reads the packages as source. One of them,
+      # `@ai-patterns/agent`, depends on another, and finds it where the
+      # workspace links it: in the repo's own `node_modules`. So that one
+      # package is installed from the workspace first, and no more of it.
+      - run: npm ci --workspace @ai-patterns/agent
+        working-directory: .
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

@@ -1,5 +1,6 @@
-// The loop of the page "An agent", as a function from a provider to a
-// provider. The other pages' examples use it too.
+// The loop of an agent, as a function from a provider to a provider. The
+// site's page "An agent" shows this file from its first import to the end of
+// `looping`, for a reader to copy and change.
 
 // #region looping
 import {

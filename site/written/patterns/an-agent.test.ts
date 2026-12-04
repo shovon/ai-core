@@ -13,7 +13,7 @@ import {
   user,
   type AnyMessage,
 } from "@ai-patterns/conversation";
-import { looping } from "./looping.ts";
+import { looping } from "@ai-patterns/agent";
 import { researcherWith } from "./researcher.ts";
 import {
   calls,
@@ -81,6 +81,46 @@ assert.equal(waiting?.name, "ask_person");
 talk = append(talk, toolResult(waiting!, [textPart("Peru")]));
 assert.equal(await text(careful({ messages: talk })), "Then it is Lima.");
 // #endregion waiting
+
+// #region package
+import { agent, tool } from "@ai-patterns/agent";
+
+const capitals: Record<string, string> = {
+  "the capital of Peru": "Lima",
+  "the capital of France": "Paris",
+};
+
+// A tool, written whole: what the model is told, and what runs a call.
+const lookUp = tool(
+  {
+    name: "look_up",
+    description: "Look a fact up.",
+    schema: {
+      type: "object",
+      properties: { about: { type: "string" } },
+      required: ["about"],
+    },
+  },
+  async ({ about }) => {
+    const found = capitals[about];
+    if (found === undefined) throw new Error(`nothing on ${about}`);
+    return [textPart(found)];
+  },
+);
+
+const made = agent(
+  researcherModel,
+  [textPart("You are a researcher. Look up what you need, then answer.")],
+  [lookUp],
+);
+
+assert.equal(
+  await text(
+    made({ messages: [user(textPart("What is the capital of Peru?"))] }),
+  ),
+  "It is Lima.",
+);
+// #endregion package
 
 // A loop with nothing to answer its calls is the model itself.
 const plain = looping(scripted([textPart("Hello.")]), () => undefined);

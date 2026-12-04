@@ -176,7 +176,7 @@ When the model calls one, `parse(schema, call.input)` reads the call's input. Th
 
 ## The loop
 
-There is no agent loop in the library. A loop is the same call made again with a longer history, and running the tools is part of it:
+There is no agent loop in this package. A loop is the same call made again with a longer history, and running the tools is part of it. It is written out here, and [`@ai-patterns/agent`](https://github.com/shovon/ai-patterns/blob/main/packages/agent/README.md) is the same loop as a function, in a package of its own:
 
 ```ts
 import { readFile } from "node:fs/promises";
@@ -807,8 +807,8 @@ const collect = collecting(withAudio);
 
 ## What is not here
 
-- No agent loop, retries, turn limits or approval flow: those are your loop, and the vendor SDK's client.
-- Nothing that runs a tool. The library says what the model may call, what it called and what came of it; finding the code for a call and running it is yours.
+- No agent loop, retries, turn limits or approval flow: those are your loop, and the vendor SDK's client. [`@ai-patterns/agent`](https://github.com/shovon/ai-patterns/blob/main/packages/agent/README.md) is a loop ready-made, built on this package.
+- Nothing that runs a tool. The library says what the model may call, what it called and what came of it; finding the code for a call and running it is yours. `@ai-patterns/agent` has a `tool` that holds a schema beside its code, and runs it.
 - No retrieval, persistence or scheduling.
 - Nothing that fills in a provider's settings. They are plain data on the request, and a function of your own shares them.
 - No structured output from a vendor that cannot be asked for one. Write the schema into the prompt and call `parse` yourself.

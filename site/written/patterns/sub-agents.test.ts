@@ -15,7 +15,7 @@ import {
   type AnyMessage,
   type ToolSpec,
 } from "@ai-patterns/conversation";
-import { looping } from "./looping.ts";
+import { looping } from "@ai-patterns/agent";
 import { researcherWith } from "./researcher.ts";
 import {
   leadModel,

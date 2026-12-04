@@ -16,7 +16,7 @@ Two things are true of every one of them:
 - **What it makes is a provider.** So anything made on one page can be handed to the function on another: an agent to a router, a fallback to an agent, a pipeline to a pipeline.
 - **Whoever is handed one cannot tell what is inside.** `text`, `collect` and `append` read its stream as they read a model's. Code that takes a provider takes any of these.
 
-None of it is in the library. Each is a few lines, shown whole, for you to copy and change. Every example is run as a test, against the library as it is.
+One of them is in the library: an agent is `@ai-patterns/agent`, and its page shows that package's source. The rest are not. Each is a few lines, shown whole, for you to copy and change. Every example is run as a test, against the library as it is.
 
 ## What they share
 
