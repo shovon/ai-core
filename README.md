@@ -53,8 +53,9 @@ The whole of the rest is in [the README of `@ai-patterns/conversation`](packages
 | [`@ai-patterns/fallback`](packages/fallback/README.md) | A second provider for when the first fails or declines. It needs `@ai-patterns/conversation` and nothing else. | [On npm](https://www.npmjs.com/package/@ai-patterns/fallback) |
 | [`@ai-patterns/anthropic-provider`](packages/anthropic-provider/README.md) | Anthropic's API as a provider. Anthropic's SDK is yours to install. | [On npm](https://www.npmjs.com/package/@ai-patterns/anthropic-provider) |
 | [`@ai-patterns/openai-provider`](packages/openai-provider/README.md) | OpenAI's Responses API as a provider. OpenAI's SDK is yours to install. | Not yet |
+| [`@ai-patterns/chat-completions-provider`](packages/chat-completions-provider/README.md) | The Chat Completions form of OpenAI's API as a provider: the form most other vendors serve, under the name of whoever serves it. OpenAI's SDK is yours to install. | Not yet |
 
-All six are ES modules, with their types included.
+All seven are ES modules, with their types included.
 
 ## Write your own provider
 

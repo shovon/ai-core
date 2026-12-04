@@ -1,4 +1,4 @@
-// The site's entry point. The seven READMEs are read here, cut into pages, and
+// The site's entry point. The eight READMEs are read here, cut into pages, and
 // written to `pages/`, which is what VitePress builds. What is in `written/`
 // goes there too, as it is: the pages written for the site alone, and the
 // files they show. A folder of `written/` is a group in the sidebar. `pages/` is made anew each time and is not checked in: to
@@ -25,6 +25,7 @@ const readmes = {
   fallback: "packages/fallback/README.md",
   anthropic: "packages/anthropic-provider/README.md",
   openai: "packages/openai-provider/README.md",
+  chat: "packages/chat-completions-provider/README.md",
 };
 
 /** The pages of `written/patterns`, in the order the sidebar lists them. A page not named here comes after these. */
@@ -42,9 +43,10 @@ const make = () => {
     fallback: read(readmes.fallback),
     anthropic: read(readmes.anthropic),
     openai: read(readmes.openai),
+    chat: read(readmes.chat),
   });
   const fromReadmes = new Map(
-    [cut.start, ...cut.guide, ...cut.agent, ...cut.observer, ...cut.fallback, ...cut.anthropic, ...cut.openai].map((page) => [
+    [cut.start, ...cut.guide, ...cut.agent, ...cut.observer, ...cut.fallback, ...cut.anthropic, ...cut.openai, ...cut.chat].map((page) => [
       `${page.path}.md`,
       page.text,
     ]),
@@ -84,6 +86,7 @@ export default defineConfig({
       { text: "Fallback", link: address(made.fallback[0]!) },
       { text: "Anthropic", link: address(made.anthropic[0]!) },
       { text: "OpenAI", link: address(made.openai[0]!) },
+      { text: "Chat Completions", link: address(made.chat[0]!) },
       { text: "Patterns", link: address(made.patterns) },
       { text: "Write a provider", link: "/guide/write-a-provider" },
     ],
@@ -95,6 +98,7 @@ export default defineConfig({
       { text: "Fallback", items: made.fallback.map(entry) },
       { text: "Anthropic", items: made.anthropic.map(entry) },
       { text: "OpenAI", items: made.openai.map(entry) },
+      { text: "Chat Completions", items: made.chat.map(entry) },
       { text: "Patterns", link: address(made.patterns), items: made.each.map(entry) },
       { text: "A closer look", items: made.closer.map(entry) },
     ],
