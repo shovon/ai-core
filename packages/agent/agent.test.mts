@@ -247,7 +247,7 @@ test("a cancelled call is thrown, not told to the model", async () => {
   );
 });
 
-test("a runner is given the call's input, read by its schema, and the request's signal", async () => {
+test("a runner is given the call's input, read by its schema, the request's signal, and the call", async () => {
   const controller = new AbortController();
   const given: unknown[] = [];
   const echo = tool(
@@ -260,14 +260,44 @@ test("a runner is given the call's input, read by its schema, and the request's 
         required: ["city"],
       },
     },
-    async ({ city }, signal) => {
-      given.push(city, signal);
+    async ({ city }, signal, call) => {
+      given.push(city, signal, call);
       return [textPart(city)];
     },
   );
-  const made = agent(calling([calls("1", "x", { city: "Lima" })]), INNER, [echo]);
+  const asked = calls("1", "x", { city: "Lima" });
+  const made = agent(calling([asked]), INNER, [echo]);
   await run(made, { messages: question, signal: controller.signal });
-  assert.deepEqual(given, ["Lima", controller.signal]);
+  assert.deepEqual(given, ["Lima", controller.signal, asked]);
+});
+
+test("two calls with the same input are told apart by the call each run is given", async () => {
+  // What each run did, kept under the id of the call it was done for.
+  const done = new Map<string, number>();
+  let rolls = 0;
+  const roll = tool(
+    { name: "x", description: "x", schema: none },
+    async (_input, _signal, call) => {
+      done.set(call.id, ++rolls);
+      return [textPart(`rolled for ${call.id}`)];
+    },
+  );
+  const same = {};
+  const made = agent(
+    calling([calls("first", "x", same), calls("second", "x", same)]),
+    INNER,
+    [roll],
+  );
+  const history = await run(made, { messages: question });
+
+  assert.deepEqual([...done], [["first", 1], ["second", 2]]);
+  // The id a run was given is the id of its result in the history.
+  const told = history[2]!;
+  assert.ok(told.from === "tool");
+  assert.deepEqual(
+    told.content.map((result) => [result.id, textIn(result.content)]),
+    [["first", "rolled for first"], ["second", "rolled for second"]],
+  );
 });
 
 test("a call to a tool of the request's has no runner here, and is left waiting", async () => {
