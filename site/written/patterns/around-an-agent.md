@@ -63,7 +63,7 @@ What comes out of an agent is a stream, and a function around it can stop readin
 
 - It stops between turns, which is where a run can be [stopped and asked again](/agent/what-holds).
 - A limit on turns is the same function, counting the turns that end.
-- Looking at what comes out, and changing nothing, is [Tracing](/patterns/tracing). [Watching a sub-agent](/patterns/watching-a-sub-agent) is that, around an agent that another agent calls.
+- Looking at what comes out, and changing nothing, is [Tracing](/patterns/tracing). [Watching a sub-agent](/patterns/watching-a-sub-agent) is that around an agent that another agent calls, with what is seen given to a reader that asks.
 
 ## What no place reaches
 
