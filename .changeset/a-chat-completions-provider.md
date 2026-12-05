@@ -23,6 +23,6 @@ await text(acme({ messages: [user(textPart("Hi."))], settings: { acme: { model: 
 - What a vendor's reply holds that the provider does not know is kept on the turn, in `details` under the name, as `unread`. It is read as nothing, and never sent back. It is kept wherever it sat in the stream: on a chunk, on the chunk's choice, or in what the choice adds.
 - Refused before anything is sent, each with an error that says why: a request with no settings under the name, one that asks for several choices, a shape or a file that needs a name and has none, and a file in a tool's result or in a model turn.
 
-Tried against Anthropic's endpoint of this form and against Ollama, and not against OpenAI's own API. The README says what was run, and where the two differed.
+Tried against OpenAI's own API, Anthropic's endpoint of this form, and Ollama. The README says what was run, and where the three differed.
 
 `@ai-patterns/conversation` is as it was. "Write a provider" in its README gains what a third provider showed was missing. `@ai-patterns/openai-provider` is as it was too: its README now points here for a vendor that serves only Chat Completions.
