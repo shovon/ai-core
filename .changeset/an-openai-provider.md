@@ -23,3 +23,4 @@ const answer = await text(
 - `params` and `read` are its two halves, for making the call yourself. `named` makes the same provider under another vendor's name.
 - Reasoning, and what OpenAI's own tools did, are `native` parts that go back to OpenAI as they came. A call to a tool of OpenAI's that you run, such as the shell, is a `tool_call` like any other.
 - A history made with Anthropic's provider can be sent to this one, and the other way.
+- A response that fails, a stream that stops short and an `error` event each make the stream throw, with OpenAI's message where it gave one. No `end` is made up. An `error` event is read as OpenAI sends it, with its message inside `error`, and as the SDK types it.
