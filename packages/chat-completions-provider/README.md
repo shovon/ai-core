@@ -223,7 +223,7 @@ Against two live APIs of this form, on 2026-12-04. Neither is OpenAI's.
 
 | | Anthropic's endpoint for its own models | Ollama 0.40.21, on the machine |
 |---|---|---|
-| The model | `claude-haiku-5-5` | `qwen3:4b`, and `gemma3:4b` for pictures |
+| The model | `claude-haiku-5-5` | `qwen3:4b`, and `gemma3:4b` and `bonsai-2:4b` for pictures |
 | The client | Anthropic's SDK, as a client of the kind [above](#make-the-call-yourself) | OpenAI's SDK, pointed at Ollama's address |
 
 With both:

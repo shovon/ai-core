@@ -10,6 +10,6 @@ It was run against Ollama, and the section says what was found:
 - What worked as with Anthropic's own API: a plain reply, the tool loop, a cancelled request, a reply cut short, and the model's working as a `reasoning` part.
 - What Ollama passes over without a word: a `shape`, a `tool_choice` that names a tool, a PDF, and whatever of a conversation is longer than the model is loaded for. The only trace of the last is a low `usage.input`.
 - How its two doors differ. Through `@ai-patterns/chat-completions-provider` a `shape` gave JSON, and the model's working is kept and not shown.
-- Pictures, with a model that sees them: one sent as its bytes is read, through either door, and one sent by link is refused with an error that says so.
+- Pictures, with a model that sees them: one sent as its bytes is read, through either door, and one sent by link is refused with an error that says so. Through the Anthropic provider, one in a tool's result is read too.
 
 Nothing in either provider has changed. The README of `@ai-patterns/chat-completions-provider` points to the new section.

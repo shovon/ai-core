@@ -155,12 +155,12 @@ None of these gave an error. Each is something to check for yourself, and not to
 
 #### Pictures
 
-Tried the same day with `gemma3:4b`, a model that sees pictures and calls no tools.
+Tried the same day with two models that see pictures: `gemma3:4b`, which calls no tools, and `bonsai-2:4b`, which does.
 
 - **A picture as its bytes is read.** One of a single colour was named. One of two halves was told left from right, so the picture arrived as it was sent. Two in one message were told in order.
-- **A picture costs tokens like any other input.** One of 64 by 64 added about 270 to the turn's `usage.input`.
+- **A picture costs tokens like any other input, and how many is the model's to say.** One of 64 by 64 added about 270 to the turn's `usage.input` with the first model, and about 11 with the second.
 - **A picture by link is refused,** with an error that says so: "Only base64 images are supported." Send its bytes.
-- **A picture in a tool's result was not tried.** It needs a model that both sees pictures and calls tools.
+- **A picture in a tool's result is read too.** With the second model, a tool gave back a picture of two halves, and the model told left from right. Given the halves the other way round, it said so. Given a result with no picture, it said it could see none.
 
 #### Its other door
 
@@ -173,7 +173,7 @@ Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions
 
 Pictures went the same through both doors: read as bytes, and refused by link.
 
-Not tried: a picture in a tool's result, a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
+Not tried: a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
 
 ## Betas
 
