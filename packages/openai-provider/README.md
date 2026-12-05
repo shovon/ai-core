@@ -128,6 +128,32 @@ Those you run are each a `tool_call` like any other. Run it and answer with `too
 - None has a schema of yours for `parse` to check its input against.
 - Sent to another provider, such a call is a call to a tool by that name. A custom tool's input is a string, which another vendor may refuse.
 
+### Calls a program makes
+
+Some of OpenAI's models can write a program that calls your tools, and OpenAI runs it. That is turned on with a tool of OpenAI's, and each tool of yours says who may call it:
+
+```ts
+const weather = {
+  name: "weather",
+  description: "The temperature in a city, in degrees Celsius.",
+  schema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+  // `direct` is the model itself, and `programmatic` a program it wrote.
+  settings: { openai: { allowed_callers: ["programmatic"] } },
+} as const satisfies ToolSpec;
+
+const reply = gpt({
+  messages,
+  tools: [weather],
+  settings: { openai: { model: "gpt-5.6-luna", tools: [{ type: "programmatic_tool_calling" }] } },
+});
+```
+
+- **The loop is the one you have.** A call the program makes is a `tool_call` like any other: `pendingToolCalls` gives it, and its result goes back with `toolResult`. The provider answers it to the program that asked.
+- **Who made a call is in its `details`,** under OpenAI's name, as `caller`. It has to stay on the call in your history.
+- **The program, and what it gave, are `native` parts.** They go back to OpenAI as they came, with the fingerprint OpenAI asks to have back.
+- **A program that waits on each call asks for one a turn.** In what was tried, a program that made three calls took four requests.
+- **Not every model takes it.** One that does not refuses the request, with an error that names the tool.
+
 ## Structured outputs
 
 A request's `shape` is sent as OpenAI's `json_schema` format, with the schema as you wrote it. OpenAI asks two things of a shape that the library's `shape` does not say. Both go in the shape's `settings`, under OpenAI's name, and are sent as they are.
@@ -299,6 +325,7 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
   - In the middle of a shape: the beginning of the JSON, which `JSON.parse` throws on.
 - A citation of a file, with two text files given to file search and a question that needed both. Each citation was a `source` with no `span`, with the file's name as its `title`, yielded after the sentence it backs. The search itself was a `native` part, which `pendingToolCalls` does not give. That history was carried on, and the next answer cited a file too.
 - A shell in a container of OpenAI's, with `environment: { type: "container_auto" }`. What it did was two `native` parts, the call and what its command gave, and `pendingToolCalls` gave neither. That history was carried on twice: with the shell asked for again, when OpenAI ran the next command in the same container, and with no shell among the tools.
+- A call made by a program of OpenAI's, with `gpt-5.6-luna`, a tool that only a program may call, and `{ type: "programmatic_tool_calling" }`. The program was a `native` part. Each of its three calls was a `tool_call` whose `details` named the program as its `caller`, and went through the loop as any call does. What the program gave was a `native` part, and the answer followed. `gpt-5.4-mini`, `gpt-5.4` and `gpt-5.5` refused the tool.
 - A response that failed. The stream threw each time, and no `end` was made up:
   - Before a stream began: a picture or a PDF by a link that could not be fetched, a PDF whose bytes are no PDF, and a model that does not exist. The SDK's error was thrown, with OpenAI's status and message.
   - As the stream's only event, an `error`: a picture whose bytes are no picture. The SDK threw for it.
@@ -313,7 +340,7 @@ Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini
 
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
-- A computer call, and a call made by a program of OpenAI's.
+- A computer call.
 - A response left incomplete by a content filter.
 - The Azure client, and a provider under another name.
 - A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.
