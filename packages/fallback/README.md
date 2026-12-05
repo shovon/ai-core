@@ -100,6 +100,22 @@ const said = await text(
 - **The stream gives the parts of whichever answered.** It is folded as any stream is, and what was folded goes back through the same fallback: each provider sends its own vendor what that vendor said, and leaves out what only the other understands.
 - **Nothing here names a vendor.** It holds of any two providers, whatever each one's request and parts are.
 
+### Run against both APIs
+
+The fallback above was run against Anthropic's API and OpenAI's on 2026-12-04, with `claude-haiku-5-5` first and `gpt-5.4-mini` second. Who was asked, and how each ended, was seen with a tracer around each.
+
+| | What happened |
+|---|---|
+| Claude answered | Its reply was given, and GPT was not asked |
+| Claude failed before a word | GPT was asked, and its reply was given |
+| Both failed | GPT's failure was thrown |
+| The request was cancelled, before it was sent and while Claude was answering | The cancellation was thrown, and GPT was not asked |
+| The first declined | The second was asked, and nothing of the first's turn was shown. This was seen with the two the other way about: `gpt-4.1-mini` first, and Claude second |
+| One conversation, across a failure | A turn GPT made, with its reasoning, and then one Claude made. And the other way about. Each went on from what the other had said |
+| An agent whose model is the fallback | Claude made a turn's two calls and then failed. GPT answered from those calls and their results |
+
+Not seen: Claude declining, so that GPT is asked. None of three of Claude's models ended a turn as `refusal` in what was tried.
+
 ## What each decides
 
 | | `fallback` | `unlessRefused` |
@@ -131,5 +147,5 @@ These are tested, for providers that answer, fail at once, and fail after they h
 ## Limits
 
 - **A fallback does not know why the first failed.** A request that is refused for what it holds, such as one that is too long, is sent to `second` as it was, and may fail there too.
-- **The request has to be one both take.** For [two vendors](#two-vendors) that is one that says both vendors' settings. That pairing has been asked of the compiler with Anthropic's provider and OpenAI's. It has not been run against both APIs.
+- **The request has to be one both take.** For [two vendors](#two-vendors) that is one that says both vendors' settings. That pairing has been [run against both APIs](#run-against-both-apis), with Anthropic's provider and OpenAI's. One path of it has not: Claude first, and declining.
 - **Nothing is retried.** `first` is asked once. Asking it again after a wait is a function of your own.
