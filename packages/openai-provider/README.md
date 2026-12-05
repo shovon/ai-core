@@ -291,6 +291,11 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
 - A custom tool, the shell run locally, and `apply_patch`, each through the loop with a made-up result.
 - A picture drawn by the image tool, and sent back in the next request.
 - A refusal, with `gpt-4.1-mini`: asked to fill a shape it would not, the model declined. The turn ended as `refusal`, with the model's words as its text.
+- A response left incomplete by `max_output_tokens`. The turn ended as `length` wherever it was cut, and held what had come by then:
+  - In a plain reply: the text so far. The same with `gpt-4.1-mini`.
+  - While the model was still reasoning: its reasoning, and no text. That history was carried on, and answered.
+  - In the middle of a call's input: the call, with its input as the text so far, which is no JSON. `pendingToolCalls` does not give such a call, since the turn did not end as `stop`. That history was carried on with the call unanswered: it went to OpenAI as it came, with a result that says it was not run, and was taken.
+  - In the middle of a shape: the beginning of the JSON, which `JSON.parse` throws on.
 
 Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini` here and `claude-haiku-5-5` through [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md):
 
@@ -301,7 +306,7 @@ Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
-- A response left incomplete, and a response that failed.
+- A response left incomplete by a content filter, and a response that failed.
 - A citation of a file.
 - The Azure client, and a provider under another name.
 - A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.
