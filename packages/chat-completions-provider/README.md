@@ -248,6 +248,8 @@ Where the two differed, which is what a third may do either way:
 
 The provider's filling-in of an unanswered call is what the first needs, and the second takes it.
 
+Ollama serves Anthropic's form as well, and [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md#ollama-a-vendor-that-needs-no-key) reaches it. Through that door the model's working is a `reasoning` part of the turn, and a `shape` is passed over.
+
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - OpenAI's own API. Nothing here has been run against it.

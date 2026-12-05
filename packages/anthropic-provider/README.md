@@ -95,11 +95,74 @@ messages.push(...(await collect(claude({ messages, settings: { anthropic: { mode
 
 ### What the vendor takes
 
-- The provider sends what the request says, in Anthropic's form. A vendor may not take every setting, tool or beta that Anthropic does, and its API reports what it does not take.
+- The provider sends what the request says, in Anthropic's form. A vendor may not take every setting, tool or beta that Anthropic does. Its API may report what it does not take, or may pass over it without a word, as [Ollama](#ollama-a-vendor-that-needs-no-key) does with a `shape`.
 - The types are the SDK's under every name. So a setting is checked as one Anthropic defines, and a block reads as Anthropic's does. What the vendor's API puts in a block is the vendor's to say.
 - The call is the SDK's `client.beta.messages.stream`, which posts to `/v1/messages` under the client's `baseURL`.
 
-DeepSeek's documentation gives the address above. The provider was checked under another name with the SDK's `fetch` replaced: the request goes to that address, and a history crosses between the two names as described. Nothing was run against a vendor's live API.
+DeepSeek's documentation gives the address above. The provider was checked under another name with the SDK's `fetch` replaced: the request goes to that address, and a history crosses between the two names as described. Nothing was run against DeepSeek's live API.
+
+### Ollama: a vendor that needs no key
+
+[Ollama](https://ollama.com) runs models on your own machine, and serves them in Anthropic's form. So this example can be run by anybody, with no key and no bill:
+
+```sh
+ollama pull qwen3:4b
+ollama serve
+```
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { text, textPart, user } from "@ai-patterns/conversation";
+import { named } from "@ai-patterns/anthropic-provider";
+
+// Ollama, on this machine. It asks for no key, and the SDK asks for one: any text will do.
+const ollama = named("ollama").provider(
+  new Anthropic({ baseURL: "http://localhost:11434", apiKey: "any text will do" }),
+);
+
+const answer = await text(
+  ollama({
+    messages: [user(textPart("Write a haiku about rain."))],
+    settings: { ollama: { model: "qwen3:4b", max_tokens: 2000 } },
+  }),
+);
+```
+
+It was run on 2026-12-04, against Ollama 0.40.21 with `qwen3:4b`, a model that calls tools and thinks. What worked, as with Anthropic's own API:
+
+- A plain reply, with a system prompt.
+- A tool call told as it is written, its result, and an answer. Two calls in one turn both came.
+- A request cancelled as it streamed threw at once.
+- A reply cut short by `max_tokens` ended as `length`.
+- The model's working is a `reasoning` part, and a `native` part under the name. It has no signature. Sent back in a history, it was taken.
+
+What a model does is the model's, and not Ollama's. One that reads no pictures refuses a request that holds one, with an error that says so.
+
+#### What Ollama passes over without a word
+
+None of these gave an error. Each is something to check for yourself, and not to wait for an error about.
+
+| Sent | What happened |
+|---|---|
+| A `shape` | The answer was prose, and no JSON |
+| A `tool_choice` that named a tool | The model answered in words, and called nothing |
+| A PDF | Not refused, and not read |
+| A conversation longer than the model is loaded for | Cut short. See below |
+
+- **A long conversation is cut short, and nothing says so.** Ollama loads a model with room for so many tokens: 4,096 in what was tried. A conversation of about 9,000 tokens' worth was sent, with a word to remember at its start. The turn ended as `stop`, and the model had lost the word. The only trace was the turn's `usage.input`, which said 3,787.
+- **One of Anthropic's own tools is answered, and not passed over.** Web search came back as two `native` parts: the search the model asked for, and a result whose error is `unavailable`.
+- **A cache breakpoint is taken.** What it did was not looked at.
+
+#### Its other door
+
+Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/chat-completions-provider/README.md) reaches it. The two differ, for the same model on the same machine:
+
+| | Through this provider | Through that one |
+|---|---|---|
+| The model's working | A `reasoning` part of the turn, as it is written | Kept on the turn, and not shown |
+| A `shape` | Passed over | The answer was the JSON asked for |
+
+Not tried: a model that sees pictures, a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
 
 ## Betas
 
