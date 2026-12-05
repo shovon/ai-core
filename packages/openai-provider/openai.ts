@@ -267,20 +267,33 @@ type ModelPart<Name extends string> =
   | ToolInputPart
   | NativePart;
 
+/**
+ * A value as it may be written in a constant: every list in it may be one
+ * that cannot be changed. The SDK types a list as one that can, which a tool
+ * written `as const` does not hold.
+ */
+type AsWritten<T> = T extends readonly (infer Item)[]
+  ? readonly AsWritten<Item>[]
+  : T extends object
+    ? { [Key in keyof T]: AsWritten<T[Key]> }
+    : T;
+
 /** OpenAI's own settings for a function you define: every one but what the function is. */
-type ToolSettings = Partial<
-  Omit<
-    OpenAI.Responses.FunctionTool,
-    "name" | "description" | "parameters" | "type"
+type ToolSettings = AsWritten<
+  Partial<
+    Omit<
+      OpenAI.Responses.FunctionTool,
+      "name" | "description" | "parameters" | "type"
+    >
   >
 >;
 
 /**
  * OpenAI's own settings for a tool, carried in the tool's `settings`, under
  * the provider's name: every one its API has for a function you define, such
- * as `strict` and `defer_loading`. They are sent as they are. What the tool
- * is, its name, description and schema, is not among them and cannot be set
- * here.
+ * as `strict`, `defer_loading` and `allowed_callers`. They are sent as they
+ * are. What the tool is, its name, description and schema, is not among them
+ * and cannot be set here.
  *
  * Every other provider ignores the entry and is told the same tool.
  */

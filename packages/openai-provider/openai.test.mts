@@ -639,6 +639,26 @@ test("a tool's settings for OpenAI are sent as they are, and cannot replace what
   ]);
 });
 
+test("a tool written as a constant may say who calls it", () => {
+  // `as const` makes the list one that cannot be changed, which the SDK's own type does not take.
+  const callable = {
+    name: "get_weather",
+    description: "Weather.",
+    schema: { type: "object" },
+    settings: { openai: { allowed_callers: ["programmatic"] } },
+  } as const satisfies ToolSpec;
+  const tool: OpenAITool = callable;
+  assert.deepEqual(asked({ messages: hi, tools: [tool] }).tools, [
+    {
+      allowed_callers: ["programmatic"],
+      type: "function",
+      name: "get_weather",
+      description: "Weather.",
+      parameters: { type: "object" },
+    },
+  ]);
+});
+
 test("usage: cached tokens are counted within the input, and reasoning within the output", async () => {
   const counted = {
     input_tokens: 4018,
