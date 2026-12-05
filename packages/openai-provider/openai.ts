@@ -1288,8 +1288,19 @@ export const named = <Name extends string>(
             { cause: event.response.error ?? event.response },
           );
         // The SDK throws for this event itself. Events from anywhere else are held to the same.
-        case "error":
-          throw new Error(`${name}: ${event.message}`, { cause: event });
+        // The SDK's type has the message on the event. OpenAI sends it inside
+        // the event's `error`, so a client that reads the stream itself hands
+        // over that form, and both are read.
+        case "error": {
+          const sent = (event as { error?: { message?: unknown } }).error;
+          const message =
+            typeof event.message === "string"
+              ? event.message
+              : typeof sent?.message === "string"
+                ? sent.message
+                : "the stream gave an error";
+          throw new Error(`${name}: ${message}`, { cause: event });
+        }
       }
     }
     // The events ran out before OpenAI said how the response ended. Nothing

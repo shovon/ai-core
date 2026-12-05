@@ -213,6 +213,7 @@ Where an answer cites what a search found, or a file, each citation is a `source
 
 - A refusal is the model's own words for why it declined. They are text in the turn.
 - A stream that stops before OpenAI says how the response ended throws. No `end` is made up.
+- OpenAI's stream may give an `error` event, in place of a response or directly before one fails. The SDK throws for it. With a client of your own that hands the event over, the provider throws, with OpenAI's message and the event as the `cause`.
 - A model's text carries, in its `details` under OpenAI's name, the id and the phase of the message it is from. A phase goes back to OpenAI with the text.
 - `usage.input` is OpenAI's `input_tokens`, which already counts the tokens read from a cache. `usage.reasoning` is counted within `usage.output`.
 - The turn's `details`, under OpenAI's name, hold the response as OpenAI ended it: `turn.details?.openai?.usage`, `service_tier`, `incomplete_details` and the rest. It is the API's own object as it came, without its output. OpenAI repeats the request's instructions and tools there, so a stored turn holds them too.
@@ -296,6 +297,11 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
   - While the model was still reasoning: its reasoning, and no text. That history was carried on, and answered.
   - In the middle of a call's input: the call, with its input as the text so far, which is no JSON. `pendingToolCalls` does not give such a call, since the turn did not end as `stop`. That history was carried on with the call unanswered: it went to OpenAI as it came, with a result that says it was not run, and was taken.
   - In the middle of a shape: the beginning of the JSON, which `JSON.parse` throws on.
+- A response that failed. The stream threw each time, and no `end` was made up:
+  - Before a stream began: a picture or a PDF by a link that could not be fetched, a PDF whose bytes are no PDF, and a model that does not exist. The SDK's error was thrown, with OpenAI's status and message.
+  - As the stream's only event, an `error`: a picture whose bytes are no picture. The SDK threw for it.
+  - After the response had begun: a tool of OpenAI's whose server could not be reached. OpenAI sent an `error` event and then `response.failed`. The SDK threw at the first, so the second was never read. A client that hands over every event as it came had the provider throw at the first too, with OpenAI's message. With that event held back, the provider threw at `response.failed`, with OpenAI's message and its error as the `cause`.
+  - A stream cut off before OpenAI said how the response ended: the provider threw, after the text that had come.
 
 Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini` here and `claude-haiku-5-5` through [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md):
 
@@ -306,7 +312,7 @@ Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
-- A response left incomplete by a content filter, and a response that failed.
+- A response left incomplete by a content filter.
 - A citation of a file.
 - The Azure client, and a provider under another name.
 - A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.

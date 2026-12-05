@@ -732,6 +732,18 @@ test("a response that failed, and a stream that stops short, throw: no end is ma
     collect(read(events({ type: "error", message: "Too many.", code: null, param: null }))),
     /openai: Too many\./,
   );
+  // As OpenAI sends the event, which is not as the SDK types it: the message is inside `error`.
+  const sent = {
+    type: "error",
+    error: { type: "external_connector_error", code: "http_error", message: "No such server.", param: "tools" },
+  };
+  await assert.rejects(collect(read(events(sent))), (thrown: Error) => {
+    assert.equal(thrown.message, "openai: No such server.");
+    assert.deepEqual(thrown.cause, sent);
+    return true;
+  });
+  // With no message in either place, the error still says something.
+  await assert.rejects(collect(read(events({ type: "error" }))), /openai: the stream gave an error/);
 });
 
 test("abort: the signal cancels the request and the stream throws", async () => {
