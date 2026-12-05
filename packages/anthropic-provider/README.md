@@ -136,7 +136,7 @@ It was run on 2026-12-04, against Ollama 0.40.21 with `qwen3:4b`, a model that c
 - A reply cut short by `max_tokens` ended as `length`.
 - The model's working is a `reasoning` part, and a `native` part under the name. It has no signature. Sent back in a history, it was taken.
 
-What a model does is the model's, and not Ollama's. One that reads no pictures refuses a request that holds one, with an error that says so.
+What a model does is the model's, and not Ollama's. `qwen3:4b` reads no pictures, and a request that holds one is refused, with an error that says so. A model that calls no tools refuses a request that names one, the same way.
 
 #### What Ollama passes over without a word
 
@@ -148,10 +148,39 @@ None of these gave an error. Each is something to check for yourself, and not to
 | A `tool_choice` that named a tool | The model answered in words, and called nothing |
 | A PDF | Not refused, and not read |
 | A conversation longer than the model is loaded for | Cut short. See below |
+| A setting that asks for more room, `num_ctx` | The model was loaded with as much room as before |
 
-- **A long conversation is cut short, and nothing says so.** Ollama loads a model with room for so many tokens: 4,096 in what was tried. A conversation of about 9,000 tokens' worth was sent, with a word to remember at its start. The turn ended as `stop`, and the model had lost the word. The only trace was the turn's `usage.input`, which said 3,787.
+- **A long conversation is cut short, and nothing says so.** Ollama loads a model with room for so many tokens: 4,096 in what was tried. A conversation of about 7,500 tokens was sent, with a word to remember at its start. The turn ended as `stop`, and the model had lost the word. The only trace was the turn's `usage.input`, which said 3,787.
 - **One of Anthropic's own tools is answered, and not passed over.** Web search came back as two `native` parts: the search the model asked for, and a result whose error is `unavailable`.
 - **A cache breakpoint is taken.** What it did was not looked at.
+
+#### Room for a longer conversation
+
+No request can ask for it. Ollama's own API takes the length for one request, as `num_ctx`. Sent through this provider, in the settings, it was taken and passed over, by itself and inside `options`. So it is said where the model is, and not where the request is. Two ways were tried, and with each the conversation above was held whole: the model gave the word back, and `usage.input` said 7,557.
+
+- **Make a model with more room, from the one you have.** Two lines in a file, and a name for what they make. Ask for it by that name:
+
+  ```sh
+  printf 'FROM qwen3:4b\nPARAMETER num_ctx 16384\n' > Modelfile
+  ollama create qwen3-16k -f Modelfile
+  ```
+
+- **Or say it for every model, when Ollama starts:**
+
+  ```sh
+  OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+  ```
+
+Either way the request is as it was. More room takes more memory, and how much a model can be given is the model's to say.
+
+#### Pictures
+
+Tried the same day with two models that see pictures: `gemma3:4b`, which calls no tools, and `bonsai-2:4b`, which does.
+
+- **A picture as its bytes is read.** One of a single colour was named. One of two halves was told left from right, so the picture arrived as it was sent. Two in one message were told in order.
+- **A picture costs tokens like any other input, and how many is the model's to say.** One of 64 by 64 added about 270 to the turn's `usage.input` with the first model, and about 11 with the second.
+- **A picture by link is refused,** with an error that says so: "Only base64 images are supported." Send its bytes.
+- **A picture in a tool's result is read too.** With the second model, a tool gave back a picture of two halves, and the model told left from right. Given the halves the other way round, it said so. Given a result with no picture, it said it could see none.
 
 #### Its other door
 
@@ -162,7 +191,9 @@ Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions
 | The model's working | A `reasoning` part of the turn, as it is written | Kept on the turn, and not shown |
 | A `shape` | Passed over | The answer was the JSON asked for |
 
-Not tried: a model that sees pictures, a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
+Pictures went the same through both doors: read as bytes, and refused by link.
+
+Not tried: Ollama's own servers.
 
 ## Betas
 
