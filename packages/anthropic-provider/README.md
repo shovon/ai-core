@@ -148,10 +148,30 @@ None of these gave an error. Each is something to check for yourself, and not to
 | A `tool_choice` that named a tool | The model answered in words, and called nothing |
 | A PDF | Not refused, and not read |
 | A conversation longer than the model is loaded for | Cut short. See below |
+| A setting that asks for more room, `num_ctx` | The model was loaded with as much room as before |
 
-- **A long conversation is cut short, and nothing says so.** Ollama loads a model with room for so many tokens: 4,096 in what was tried. A conversation of about 9,000 tokens' worth was sent, with a word to remember at its start. The turn ended as `stop`, and the model had lost the word. The only trace was the turn's `usage.input`, which said 3,787.
+- **A long conversation is cut short, and nothing says so.** Ollama loads a model with room for so many tokens: 4,096 in what was tried. A conversation of about 7,500 tokens was sent, with a word to remember at its start. The turn ended as `stop`, and the model had lost the word. The only trace was the turn's `usage.input`, which said 3,787.
 - **One of Anthropic's own tools is answered, and not passed over.** Web search came back as two `native` parts: the search the model asked for, and a result whose error is `unavailable`.
 - **A cache breakpoint is taken.** What it did was not looked at.
+
+#### Room for a longer conversation
+
+No request can ask for it. Ollama's own API takes the length for one request, as `num_ctx`. Sent through this provider, in the settings, it was taken and passed over, by itself and inside `options`. So it is said where the model is, and not where the request is. Two ways were tried, and with each the conversation above was held whole: the model gave the word back, and `usage.input` said 7,557.
+
+- **Make a model with more room, from the one you have.** Two lines in a file, and a name for what they make. Ask for it by that name:
+
+  ```sh
+  printf 'FROM qwen3:4b\nPARAMETER num_ctx 16384\n' > Modelfile
+  ollama create qwen3-16k -f Modelfile
+  ```
+
+- **Or say it for every model, when Ollama starts:**
+
+  ```sh
+  OLLAMA_CONTEXT_LENGTH=16384 ollama serve
+  ```
+
+Either way the request is as it was. More room takes more memory, and how much a model can be given is the model's to say.
 
 #### Pictures
 
@@ -173,7 +193,7 @@ Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions
 
 Pictures went the same through both doors: read as bytes, and refused by link.
 
-Not tried: a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
+Not tried: Ollama's own servers.
 
 ## Betas
 
