@@ -291,10 +291,16 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
 - A custom tool, the shell run locally, and `apply_patch`, each through the loop with a made-up result.
 - A picture drawn by the image tool, and sent back in the next request.
 
+Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini` here and `claude-haiku-5-5` through [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md):
+
+- One history across the two providers, each way, with a tool call in each. Each vendor went on from the other's history with a call of its own, and answered from both results.
+- A call's id made by the other vendor. Anthropic took one OpenAI made, of 37 characters, beginning `call_`. OpenAI took one of Anthropic's, of 30 characters, beginning `toolu_`.
+- OpenAI's history held its reasoning, which was left out on the way to Anthropic, as [above](#reasoning-and-what-openai-keeps).
+
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
 - A refusal, a response left incomplete, and a response that failed.
 - A citation of a file.
 - The Azure client, and a provider under another name.
-- One history across this provider and Anthropic's. Whether Anthropic takes a call id OpenAI made, or OpenAI one of Anthropic's in a real history, was tried only as far as the id's form.
+- A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.
