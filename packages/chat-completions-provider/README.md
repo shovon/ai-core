@@ -29,7 +29,7 @@ const said = await text(
 - **It fills nothing in, and keeps nothing** from one request to the next.
 - **It makes nothing up.** Where the API needs what the library's parts do not have, you say it in `settings`. A request without it is refused before anything is sent, with an error that says where it goes: see [What is refused](#what-is-refused).
 
-For OpenAI's own models, [`@ai-patterns/openai-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/openai-provider/README.md) is the one to use. It speaks OpenAI's Responses API, which reaches more of what those models do.
+For OpenAI's own models, [`@ai-patterns/openai-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/openai-provider/README.md) is the one to use. It speaks OpenAI's Responses API, which reaches more of what those models do. One of them, tried here, [would not both reason and call a tool](#openais-own-api) through this API.
 
 ## Which API this is
 
@@ -219,44 +219,64 @@ const parts = read(await client.chat.completions.create(params(request), { signa
 
 ## What has been tried
 
-Against two live APIs of this form, on 2026-12-04. Neither is OpenAI's.
+Against three live APIs of this form, on 2026-12-04.
 
-| | Anthropic's endpoint for its own models | Ollama 0.40.21, on the machine |
-|---|---|---|
-| The model | `claude-haiku-5-5` | `qwen3:4b`, and `gemma3:4b` and `bonsai-2:4b` for pictures |
-| The client | Anthropic's SDK, as a client of the kind [above](#make-the-call-yourself) | OpenAI's SDK, pointed at Ollama's address |
+| | OpenAI's own API | Anthropic's endpoint for its own models | Ollama 0.40.21, on the machine |
+|---|---|---|---|
+| The model | `gpt-5.4-mini` and `gpt-4.1-mini` | `claude-haiku-5-5` | `qwen3:4b`, and `gemma3:4b` and `bonsai-2:4b` for pictures |
+| The client | OpenAI's SDK, version 7.69.0 | Anthropic's SDK, as a client of the kind [above](#make-the-call-yourself) | OpenAI's SDK, pointed at Ollama's address |
 
-With both:
+With all three:
 
 - A plain reply, with a system prompt of two parts.
 - Usage: none with nothing asked for, and counted with `stream_options: { include_usage: true }`.
 - The tool loop: a call told in pieces, its result, and an answer. Two calls in one turn came one after the other, each whole before the next began.
 - A reply cut short by its token limit ended as `length`.
 - A shape with a name and `strict`: the answer was the JSON asked for.
-- A setting OpenAI's types do not have was sent as it is, and not refused.
 
-Where the two differed, which is what a third may do either way:
+Where they differed, which is what a fourth may do any way:
 
-| | Anthropic's endpoint | Ollama |
+| | OpenAI's own API | Anthropic's endpoint | Ollama |
+|---|---|---|---|
+| A history with a call left unanswered, sent as it is | Refused, with an error that named the call | Refused, with an error that named the call | Taken |
+| A call's id | 64 characters at most: one of 73 was refused. One with a space, a slash and a colon was taken | Letters, digits, `_` and `-`. One of 73 characters was taken. One with a space, a slash and a colon was refused | Every one tried was taken |
+| A setting that is not its own: `thinking`, which is Anthropic's | Refused | Taken | Taken |
+| A field of its own in a reply | None | None | `reasoning` in each piece, and `timings` at the end. Both were kept as `unread`, and neither was a part of the turn |
+| A count of tokens read from a cache | Given, and read as `usage.cacheRead` | None given | Given, and read as `usage.cacheRead` |
+| A count of tokens spent reasoning | Given, and read as `usage.reasoning` | None given | None given |
+| A picture as its bytes | Read | Read | Read by a model that sees them. One of two halves was told left from right, and two in one message in order |
+| A picture by link | Read. OpenAI fetches it: a link whose host turned OpenAI away was refused, with an error of the API's | Not tried | Refused, with an error that says to send its bytes |
+| A PDF sent as a `file` part | Read | Not tried | Not tried |
+| A text file sent as a `file` part | Refused: a PDF is the one kind it takes there | Refused | Refused |
+
+The provider's filling-in of an unanswered call is what the first two need, and the third takes it.
+
+### OpenAI's own API
+
+Its two models differed from each other, and one of the differences is a reason to use the Responses API for them:
+
+| | `gpt-5.4-mini` | `gpt-4.1-mini` |
 |---|---|---|
-| A history with a call left unanswered, sent as it is | Refused, with an error that named the call | Taken |
-| A call's id | Letters, digits, `_` and `-`. One of 73 characters was taken. One with a space, a slash and a colon was refused | Every one tried was taken, that one included |
-| A field of its own in a reply | None | `reasoning` in each piece, and `timings` at the end. Both were kept as `unread`, and neither was a part of the turn |
-| A count of tokens read from a cache | None given | Given, and read as `usage.cacheRead` |
-| A picture as its bytes | Read | Read by a model that sees them. One of two halves was told left from right, and two in one message in order |
-| A picture by link | Not tried | Refused, with an error that says to send its bytes |
-| A text file sent as a `file` part | Refused | Refused |
+| `reasoning_effort` in a request with no tools | Taken, and the tokens spent reasoning were counted | Refused: the model has no such setting |
+| `reasoning_effort` in a request that has tools of yours | Refused, with an error that says to use the Responses API | Not tried |
+| `max_tokens`, the older name for how long a reply may be | Refused, with an error that says `max_completion_tokens` | Taken, as `max_completion_tokens` was |
+| A custom tool | Called with a line of SQL as its input, which went back as the kind it was, and the model answered from the result | Refused: the model has none |
+| A request the model would not answer, with a shape | Answered, with the shape's fields left empty | Ended as `refusal`, with the model's words as the turn's text |
 
-The provider's filling-in of an unanswered call is what the first needs, and the second takes it.
+One history was passed between this provider, [`@ai-patterns/openai-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/openai-provider/README.md) and [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md), each with a tool call in it:
+
+- **One made here was taken by each of the other two,** which went on from it with a call of its own.
+- **One made by each of the other two was taken here,** with the id its call was given: Anthropic's begins `toolu_`, and the Responses API's is 37 characters.
+- **The Responses API's history held its reasoning,** which was left out on the way here, as [above](#one-history-several-providers).
+
+### Ollama's other door
 
 Ollama serves Anthropic's form as well, and [`@ai-patterns/anthropic-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/anthropic-provider/README.md#ollama-a-vendor-that-needs-no-key) reaches it. Through that door the model's working is a `reasoning` part of the turn, and a `shape` is passed over.
 
+### What has not
+
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
-- OpenAI's own API. Nothing here has been run against it.
-- A call to a custom tool.
-- A refusal, and a reply stopped by a content filter.
-- A count of reasoning tokens. Neither vendor gave one.
-- One history across this provider, Anthropic's and OpenAI's, each way.
+- A reply stopped by a content filter.
 
-Not tried at all: any vendor but these two, and sound in or out, which the provider passes over.
+Not tried at all: any vendor but these three, and sound in or out, which the provider passes over.
