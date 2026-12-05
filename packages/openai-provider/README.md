@@ -197,7 +197,7 @@ Where an answer cites what a search found, or a file, each citation is a `source
 - OpenAI tells of a citation once its passage is written. The source is yielded then, after the text so far.
 - Its `span` reaches from where the passage begins to the end of the text yielded so far. In what was tried, that was the passage, and at most a line break that came in the same piece.
 - Its `details`, under OpenAI's name, hold the annotation as OpenAI gave it, with where the passage begins and ends. OpenAI counts whole characters there, where a string's `length` counts most emoji as two. The `span` is counted as a string's `length` counts.
-- A citation of a file names a place and no passage, and has no `span`.
+- A citation of a file names a place and no passage, and has no `span`. The place is the `index` in its `details`. In what was tried, that was how much of the message's text had been written where the citation belongs. The `title` is the file's name.
 - No source is sent back: the text goes back to OpenAI as plain words.
 
 ## How a turn ends
@@ -297,6 +297,7 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
   - While the model was still reasoning: its reasoning, and no text. That history was carried on, and answered.
   - In the middle of a call's input: the call, with its input as the text so far, which is no JSON. `pendingToolCalls` does not give such a call, since the turn did not end as `stop`. That history was carried on with the call unanswered: it went to OpenAI as it came, with a result that says it was not run, and was taken.
   - In the middle of a shape: the beginning of the JSON, which `JSON.parse` throws on.
+- A citation of a file, with two text files given to file search and a question that needed both. Each citation was a `source` with no `span`, with the file's name as its `title`, yielded after the sentence it backs. The search itself was a `native` part, which `pendingToolCalls` does not give. That history was carried on, and the next answer cited a file too.
 - A response that failed. The stream threw each time, and no `end` was made up:
   - Before a stream began: a picture or a PDF by a link that could not be fetched, a PDF whose bytes are no PDF, and a model that does not exist. The SDK's error was thrown, with OpenAI's status and message.
   - As the stream's only event, an `error`: a picture whose bytes are no picture. The SDK threw for it.
@@ -313,6 +314,5 @@ Checked only with the SDK's `fetch` replaced, never against a live API:
 
 - A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
 - A response left incomplete by a content filter.
-- A citation of a file.
 - The Azure client, and a provider under another name.
 - A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.
