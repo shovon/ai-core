@@ -102,7 +102,7 @@ const searching = { model: "gpt-5.5", tools: [{ type: "web_search" }] } satisfie
 Those OpenAI runs, such as web search, file search, the code interpreter and MCP:
 
 - What each did is a `native` part, in the order it happened. They are not yours to run: `pendingToolCalls` does not return them. They go back to OpenAI as they came.
-- A shell in a container of OpenAI's is among them.
+- A shell in a container of OpenAI's is among them. It is two parts: the call, and what its commands gave.
 - A request from an MCP server for approval, and a tool search that you are to carry out, are `native` parts too. Answering one takes an item the library has no part for, so [make the call yourself](#make-the-call-yourself).
 
 Those you run are each a `tool_call` like any other. Run it and answer with `toolResult`:
@@ -298,6 +298,7 @@ Against OpenAI's API on 2026-12-04, with `gpt-5.4-mini` and version 7.69.0 of th
   - In the middle of a call's input: the call, with its input as the text so far, which is no JSON. `pendingToolCalls` does not give such a call, since the turn did not end as `stop`. That history was carried on with the call unanswered: it went to OpenAI as it came, with a result that says it was not run, and was taken.
   - In the middle of a shape: the beginning of the JSON, which `JSON.parse` throws on.
 - A citation of a file, with two text files given to file search and a question that needed both. Each citation was a `source` with no `span`, with the file's name as its `title`, yielded after the sentence it backs. The search itself was a `native` part, which `pendingToolCalls` does not give. That history was carried on, and the next answer cited a file too.
+- A shell in a container of OpenAI's, with `environment: { type: "container_auto" }`. What it did was two `native` parts, the call and what its command gave, and `pendingToolCalls` gave neither. That history was carried on twice: with the shell asked for again, when OpenAI ran the next command in the same container, and with no shell among the tools.
 - A response that failed. The stream threw each time, and no `end` was made up:
   - Before a stream began: a picture or a PDF by a link that could not be fetched, a PDF whose bytes are no PDF, and a model that does not exist. The SDK's error was thrown, with OpenAI's status and message.
   - As the stream's only event, an `error`: a picture whose bytes are no picture. The SDK threw for it.
@@ -312,7 +313,7 @@ Against OpenAI's API and Anthropic's together, on 2026-12-04, with `gpt-5.4-mini
 
 Checked only with the SDK's `fetch` replaced, never against a live API:
 
-- A computer call, a shell in OpenAI's container, and a call made by a program of OpenAI's.
+- A computer call, and a call made by a program of OpenAI's.
 - A response left incomplete by a content filter.
 - The Azure client, and a provider under another name.
 - A history of Anthropic's that holds its reasoning, sent here. In the one tried live, the model had not reasoned.
