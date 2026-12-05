@@ -136,7 +136,7 @@ It was run on 2026-12-04, against Ollama 0.40.21 with `qwen3:4b`, a model that c
 - A reply cut short by `max_tokens` ended as `length`.
 - The model's working is a `reasoning` part, and a `native` part under the name. It has no signature. Sent back in a history, it was taken.
 
-What a model does is the model's, and not Ollama's. One that reads no pictures refuses a request that holds one, with an error that says so.
+What a model does is the model's, and not Ollama's. `qwen3:4b` reads no pictures, and a request that holds one is refused, with an error that says so. A model that calls no tools refuses a request that names one, the same way.
 
 #### What Ollama passes over without a word
 
@@ -153,6 +153,15 @@ None of these gave an error. Each is something to check for yourself, and not to
 - **One of Anthropic's own tools is answered, and not passed over.** Web search came back as two `native` parts: the search the model asked for, and a result whose error is `unavailable`.
 - **A cache breakpoint is taken.** What it did was not looked at.
 
+#### Pictures
+
+Tried the same day with `gemma3:4b`, a model that sees pictures and calls no tools.
+
+- **A picture as its bytes is read.** One of a single colour was named. One of two halves was told left from right, so the picture arrived as it was sent. Two in one message were told in order.
+- **A picture costs tokens like any other input.** One of 64 by 64 added about 270 to the turn's `usage.input`.
+- **A picture by link is refused,** with an error that says so: "Only base64 images are supported." Send its bytes.
+- **A picture in a tool's result was not tried.** It needs a model that both sees pictures and calls tools.
+
 #### Its other door
 
 Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions-provider`](https://github.com/shovon/ai-patterns/blob/main/packages/chat-completions-provider/README.md) reaches it. The two differ, for the same model on the same machine:
@@ -162,7 +171,9 @@ Ollama serves the Chat Completions form too, and [`@ai-patterns/chat-completions
 | The model's working | A `reasoning` part of the turn, as it is written | Kept on the turn, and not shown |
 | A `shape` | Passed over | The answer was the JSON asked for |
 
-Not tried: a model that sees pictures, a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
+Pictures went the same through both doors: read as bytes, and refused by link.
+
+Not tried: a picture in a tool's result, a way for a request to say how long a conversation the model is loaded for, and Ollama's own servers.
 
 ## Betas
 

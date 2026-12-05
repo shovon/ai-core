@@ -223,7 +223,7 @@ Against two live APIs of this form, on 2026-12-04. Neither is OpenAI's.
 
 | | Anthropic's endpoint for its own models | Ollama 0.40.21, on the machine |
 |---|---|---|
-| The model | `claude-haiku-5-5` | `qwen3:4b` |
+| The model | `claude-haiku-5-5` | `qwen3:4b`, and `gemma3:4b` for pictures |
 | The client | Anthropic's SDK, as a client of the kind [above](#make-the-call-yourself) | OpenAI's SDK, pointed at Ollama's address |
 
 With both:
@@ -243,7 +243,8 @@ Where the two differed, which is what a third may do either way:
 | A call's id | Letters, digits, `_` and `-`. One of 73 characters was taken. One with a space, a slash and a colon was refused | Every one tried was taken, that one included |
 | A field of its own in a reply | None | `reasoning` in each piece, and `timings` at the end. Both were kept as `unread`, and neither was a part of the turn |
 | A count of tokens read from a cache | None given | Given, and read as `usage.cacheRead` |
-| A picture as its bytes | Read | Refused: the model tried reads none |
+| A picture as its bytes | Read | Read by a model that sees them. One of two halves was told left from right, and two in one message in order |
+| A picture by link | Not tried | Refused, with an error that says to send its bytes |
 | A text file sent as a `file` part | Refused | Refused |
 
 The provider's filling-in of an unanswered call is what the first needs, and the second takes it.
